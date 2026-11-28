@@ -34,7 +34,7 @@ pub fn init_logger() {
         // keeps our nice UI formatting when running normally
         let rust_log = cu::env_var("RUST_LOG").unwrap_or_default();
         if !rust_log.is_empty() {
-            env_logger::init_from_env(rust_log);
+            env_logger::init();
         }
     });
 }
