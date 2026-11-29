@@ -18,4 +18,6 @@ mod slop {
     pub use split_into_lines::*;
     mod load_compdb_fast;
     pub use load_compdb_fast::*;
+    mod lexical_tree;
+    pub use lexical_tree::*;
 }
