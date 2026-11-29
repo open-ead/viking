@@ -77,7 +77,7 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
 
     if let Some(flags_str) = &source_info.compiler_flags {
         ui::step!(
-            "found compile flags: {}",
+            "processed compile flags: {}",
             flags_str.as_str().clear().dimmed()
         );
     }
@@ -99,11 +99,10 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
     };
     let urls = upload_scratch::run_upload(decomp_me_config, &args, source)?;
 
-    ui::note!(
-        "created scratch for \'{}\'.\n\n\
+    println!(
+        "scratch created successfully!\n\n\
         Claim: {}\n\
         Direct: {}",
-        demangled_name,
         urls.claim_url,
         urls.base_url
     );

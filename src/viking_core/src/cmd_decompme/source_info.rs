@@ -47,14 +47,6 @@ pub fn prepare_source_info(
         (entry, source_path)
     };
 
-    let mut output_source = format!(
-        "// function name: {}\n\
-            // original address: {:#x} \n\
-            \n",
-        function_info.name(),
-        function_info.offset,
-    );
-
     let PreprocessorOutput {
         context,
         system_include_dirs,
@@ -88,6 +80,9 @@ pub fn prepare_source_info(
         if arg.starts_with("-I") {
             return false;
         }
+        if arg.starts_with("-fdebug-prefix-map") {
+            return false;
+        }
         if arg == &source_path {
             return false;
         }
@@ -111,9 +106,17 @@ pub fn prepare_source_info(
     )?;
 
     ui::step!(
-        "produced context: {} ({} lines)",
+        "processed context: {} ({} lines)",
         ui::ByteFormat(context.len() as u32),
         context.lines().count(),
+    );
+
+    let mut output_source = format!(
+        "// function name: {}\n\
+            // original address: {:#x} \n\
+            \n",
+        function_info.name(),
+        function_info.offset,
     );
 
     match extract_function_from_source(&mut context,
@@ -293,12 +296,11 @@ fn find_function_with_libclang(
         Err(e) => cu::bail!("failed to create clang instance: {e}"),
     };
     let index = ClangIndex::new(&clang, false, false);
-    // note: passing arguments to libclang seems to cause segfaults/traps at runtime
-    // on WSL/Ubuntu/Clang 21 (not repro on Arch Linux with Clang 23)
     let tu = cu::check!(
         index.parser(temp_preprocessed_file.path()).parse(),
         "failed to parse expanded source with libclang"
     )?;
+    cu::debug!("processing clang AST");
     cu::check!(
         try_find_function_from_ast_entity(tu.get_entity(), function_name),
         "unable to find function in AST"

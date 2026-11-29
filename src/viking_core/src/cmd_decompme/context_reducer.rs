@@ -33,8 +33,38 @@ pub fn reduce<'a>(
         cu::debug!("context reduction is disabled, skipping");
         return Ok(context);
     }
-    // always get the current disassembly - serves as a sanity check that
-    // the input source and context compiles
+
+    let mut metrics = Metrics::new(&context);
+    let mut known_good_context = context.clone();
+
+    let pass = "uninclude system headers";
+    let context = uninclude_includes(&context, system_include_paths);
+    metrics.update(&context);
+    metrics.print(pass);
+
+    let pass = "strip comments";
+    let previous_context = context;
+    let context = slop::strip_comments(&previous_context);
+    metrics.update(&context);
+    metrics.print(pass);
+
+    let pass = "remove useless lines";
+    let previous_context = context;
+    let context = remove_useless_lines(&previous_context);
+    metrics.update(&context);
+    metrics.print(pass);
+
+    if args.export_current.is_none() {
+        // skip the compilation below, which takes a few seconds
+        if level <= ContextReductionLevel::MechanicalPass {
+            return Ok(context);
+        }
+    }
+
+    ui::print_step("compiling current context...");
+
+    // the output disassembly is needed for further reduction to compare
+    // the output after removing a chunk of code
     let llvm_objdump = config.repo.find_tool("llvm-objdump")?;
     let compile_args = RunCompilerArgs {
         llvm_objdump,
@@ -46,7 +76,7 @@ pub fn reduce<'a>(
     };
     let current_disassembly = cu::check!(
         run_compiler(&compile_args, source, &context, true),
-        "failed to compile initial source and context"
+        "failed to compile context"
     )?;
     let current_disassembly = cu::check!(current_disassembly, "failed to get current disassembly")?;
     if let Some(path) = &args.export_current {
@@ -54,6 +84,12 @@ pub fn reduce<'a>(
         cu::fs::write(path, &current_disassembly)?;
         ui::note!("current disassembly exported to {path}");
     }
+
+    if level <= ContextReductionLevel::MechanicalPass {
+        return Ok(context);
+    }
+
+    ui::print_step("reducing context...");
 
     macro_rules! check_disassemly {
         ($pass:ident, $known_good_context:ident, $context:ident) => {
@@ -84,38 +120,6 @@ pub fn reduce<'a>(
             }
         }
     }
-
-    let mut metrics = Metrics::new(&context);
-    let mut known_good_context = context.clone();
-
-    let pass = "uninclude system headers";
-    let context = uninclude_includes(&context, system_include_paths);
-    metrics.update(&context);
-    metrics.print(pass);
-    // this pass is pretty reliable, uncomment to debug
-    // check_disassemly!(pass, known_good_context, context);
-
-    let pass = "strip comments";
-    let previous_context = context;
-    let context = slop::strip_comments(&previous_context);
-    metrics.update(&context);
-    metrics.print(pass);
-    // this pass is pretty reliable, uncomment to debug
-    // check_disassemly!(pass, known_good_context, context);
-
-    let pass = "remove useless lines";
-    let previous_context = context;
-    let context = remove_useless_lines(&previous_context);
-    metrics.update(&context);
-    metrics.print(pass);
-    // this pass is pretty reliable, uncomment to debug
-    // check_disassemly!(pass, known_good_context, context);
-
-    if level <= ContextReductionLevel::MechanicalPass {
-        return Ok(context);
-    }
-
-    ui::print_step("reducing context...");
 
     let pass = "reduce by chunks";
     let previous_context = context;
