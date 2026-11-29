@@ -161,9 +161,28 @@ pub fn reduce<'a>(
             &previous_context,
             lines,
             None,
-            // line reduction past this start giving weird compilation errors
-            // that shouldn't happen
             Some(63),
+            false,
+        ),
+        "failed to reduce context by lines"
+    )?;
+    metrics.update(&context);
+    metrics.print(pass);
+    check_disassemly!(pass, known_good_context, context);
+
+    let pass = "reduce by lines (small window)";
+    let previous_context = context;
+    let lines = slop::split_into_lines(&previous_context);
+    let context = cu::check!(
+        run_range_reduction(
+            pass,
+            &compile_args,
+            &current,
+            source,
+            &previous_context,
+            lines,
+            None,
+            None,
             false,
         ),
         "failed to reduce context by lines"
@@ -411,22 +430,43 @@ fn run_range_reduction(
             drop(send);
             message_buf.extend(recv);
             message_buf.sort_by_key(|(start, _, _)| std::cmp::Reverse(*start));
+            // ranges that can be removed individually, sorted by start descending
+            let mut removable = Vec::with_capacity(message_buf.len());
             for (start, end, temp_disassembly) in message_buf.drain(..) {
                 current_end = start;
                 match temp_disassembly? {
-                    Some(x) if &x == expected => {
-                        code_blocks_len -= end - start;
-                        for code in &mut code_blocks[start..end] {
-                            // setting the block to empty rather than removing the vec, which causes
-                            // the blocks to shift
-                            code.clear();
-                        }
-                        did_remove = true;
-                    }
+                    Some(x) if &x == expected => removable.push((start, end)),
                     _ => {
                         // no or different output - this chunk is important
                     }
                 }
+            }
+            if removable.len() > 1 {
+                // each range was tested by removing it alone, but removing all of them
+                // together can still change the output (for example, A and B are
+                // redundant declarations, so either one can be removed, but not both)
+                let mut test_context = String::with_capacity(cap);
+                for (i, block) in code_blocks.iter().enumerate() {
+                    if !removable.iter().any(|(start, end)| (*start..*end).contains(&i)) {
+                        test_context.push_str(block);
+                    }
+                }
+                let combined = run_compiler(compile_args, source, &test_context, false)?;
+                if !matches!(combined, Some(x) if &x == expected) {
+                    // only remove the first one, and retest starting from the next
+                    // removable one (the ones in between already failed)
+                    current_end = removable[1].1;
+                    removable.truncate(1);
+                }
+            }
+            for (start, end) in removable {
+                code_blocks_len -= end - start;
+                for code in &mut code_blocks[start..end] {
+                    // setting the block to empty rather than removing the vec, which causes
+                    // the blocks to shift
+                    code.clear();
+                }
+                did_remove = true;
             }
         }
         if !did_remove || window != 1 || single_iteration {
