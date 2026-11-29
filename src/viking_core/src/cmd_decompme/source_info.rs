@@ -55,17 +55,16 @@ pub fn prepare_source_info(
         function_info.offset,
     );
 
-    ui::print_step("running the preprocessor...");
-
     let PreprocessorOutput {
         context,
         system_include_dirs,
     } = {
         let mut preprocessor_output = run_preprocessor(&entry)?;
-        ui::print_step("finding the target function...");
+        ui::print_step("moving the target function to source code...");
         match extract_function_from_source(&mut preprocessor_output.context, function_info.name()) {
             Ok(function_source) => {
                 output_source.push_str(&function_source);
+                println!("successfully moved the target function to source code")
             }
             Err(e) => {
                 ui::error!("{e:?}");

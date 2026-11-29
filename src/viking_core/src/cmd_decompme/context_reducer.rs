@@ -112,9 +112,10 @@ pub fn reduce<'a>(
     // check_disassemly!(pass, known_good_context, context);
 
     if level <= ContextReductionLevel::MechanicalPass {
-        check_disassemly!(pass, known_good_context, context);
         return Ok(context);
     }
+
+    ui::print_step("reducing context...");
 
     let pass = "reduce by chunks";
     let previous_context = context;
@@ -156,7 +157,9 @@ pub fn reduce<'a>(
             &previous_context,
             lines,
             None,
-            Some(63), // line reduction past 16 takes way too long
+            // line reduction past this start giving weird compilation errors
+            // that shouldn't happen
+            Some(63),
             false,
         ),
         "failed to reduce context by lines"
@@ -350,7 +353,7 @@ fn run_range_reduction(
                 let mut stderr = std::io::stderr().lock();
                 let _ = write!(
                     stderr,
-                    "\r\x1b[2K[context reduction: {} using {num_threads} threads] window: {window}, {} ({} blocks)",
+                    "\r\x1b[2K[{} using {num_threads} threads] window: {window}, {} ({} blocks)",
                     pass_name.bright_cyan(),
                     ui::Percent(
                         code_blocks.len() as u32 - current_end as u32,
@@ -428,7 +431,7 @@ fn run_range_reduction(
     }
     let elapsed = start.elapsed();
     println!();
-    ui::note!("{pass_name} done in {:.02}s", elapsed.as_secs_f32());
+    println!("{pass_name} done in {:.02}s", elapsed.as_secs_f32());
     Ok(code_blocks.join(""))
 }
 
