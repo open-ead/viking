@@ -58,25 +58,8 @@ pub fn prepare_source_info(
     let PreprocessorOutput {
         context,
         system_include_dirs,
-    } = {
-        let mut preprocessor_output = run_preprocessor(&entry)?;
-        ui::print_step("moving the target function to source code...");
-        match extract_function_from_source(&mut preprocessor_output.context, function_info.name()) {
-            Ok(function_source) => {
-                output_source.push_str(&function_source);
-                println!("successfully moved the target function to source code")
-            }
-            Err(e) => {
-                ui::error!("{e:?}");
-                ui::print_warning("Unable to automatically move function to \"Source code\" tab!");
-                output_source.push_str(
-                    "// the source function was not found when creating this scratch\n\
-                    // please manually move it from the \"Context\" tab to the \"Source code\" tab",
-                );
-            }
-        }
-        preprocessor_output
-    };
+    } = 
+    run_preprocessor(&entry)?;
 
     let mut command = entry.arguments;
     // Remove the compiler command name.
@@ -113,7 +96,7 @@ pub fn prepare_source_info(
     command.extend(["-x".to_string(), "c++".to_string()]);
     let compiler_flags = Some(command.join(" "));
 
-    let context = context_reducer::reduce(
+    let mut context = context_reducer::reduce(
         config,
         args,
         function_info.name(),
@@ -122,7 +105,7 @@ pub fn prepare_source_info(
         sysroot.as_deref(),
         &command,
         &system_include_dirs,
-        &output_source,
+        "",
         context,
         args.context_reduction_level(),
     )?;
@@ -132,6 +115,21 @@ pub fn prepare_source_info(
         ui::ByteFormat(context.len() as u32),
         context.lines().count(),
     );
+
+    match extract_function_from_source(&mut context,
+        function_info.name()) {
+        Ok(function_source) => {
+            output_source.push_str(&function_source);
+        }
+        Err(e) => {
+            ui::error!("{e:?}");
+            ui::print_warning("Unable to automatically move function to \"Source code\" tab!");
+            output_source.push_str(
+                "// the source function was not found when creating this scratch\n\
+                    // please manually move it from the \"Context\" tab to the \"Source code\" tab",
+            );
+        }
+    }
 
     Ok(PreprocessedSource {
         source: output_source,
