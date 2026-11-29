@@ -12,9 +12,9 @@ use crate::config::Config;
 use crate::fl;
 use crate::ui;
 
-use crate::cmd_decompme::Args;
 use crate::cmd_decompme::context_reducer;
 use crate::cmd_decompme::slop;
+use crate::cmd_decompme::{Args, ContextReductionLevel};
 
 /// Information after discovering and preprocessing the source
 #[derive(Default)]
@@ -50,8 +50,7 @@ pub fn prepare_source_info(
     let PreprocessorOutput {
         context,
         system_include_dirs,
-    } = 
-    run_preprocessor(&entry)?;
+    } = run_preprocessor(&entry)?;
 
     let mut command = entry.arguments;
     // Remove the compiler command name.
@@ -119,8 +118,21 @@ pub fn prepare_source_info(
         function_info.offset,
     );
 
-    match extract_function_from_source(&mut context,
-        function_info.name()) {
+    // note: we extract the function from source AFTER reducing the context
+    // because:
+    // - the function doesn't need to be extracted before reducing the context,
+    //   because we reduce the context by test compiling and see if the target
+    //   function still produces the same assembly. It does not matter where the function is
+    // - It's faster when the context is smaller
+    // - Clang sometimes segfaults or segtraps for no reason (???) when the context
+    //   is not reduced.
+    ui::print_step("extracting target function from context...");
+    if args.context_reduction_level() == ContextReductionLevel::NoReduction {
+        ui::warn!(
+            "-R0 is specified; if libclang crashes, consider trying with context reduction enabled."
+        )
+    }
+    match extract_function_from_source(&mut context, function_info.name()) {
         Ok(function_source) => {
             output_source.push_str(&function_source);
         }

@@ -74,14 +74,14 @@ pub fn reduce<'a>(
         sysroot: sysroot.map(|x| x.to_string()),
         compiler_flags: compiler_flags.to_vec(),
     };
-    let current_disassembly = cu::check!(
+    let current = cu::check!(
         run_compiler(&compile_args, source, &context, true),
         "failed to compile context"
     )?;
-    let current_disassembly = cu::check!(current_disassembly, "failed to get current disassembly")?;
+    let current = cu::check!(current, "failed to get current disassembly")?;
     if let Some(path) = &args.export_current {
         cu::debug!("exporting current disassembly to: {path}");
-        cu::fs::write(path, &current_disassembly)?;
+        cu::fs::write(path, &current.disassembly)?;
         ui::note!("current disassembly exported to {path}");
     }
 
@@ -93,7 +93,7 @@ pub fn reduce<'a>(
 
     macro_rules! check_disassemly {
         ($pass:ident, $known_good_context:ident, $context:ident) => {
-            let disassembly = cu::check!(
+            let next = cu::check!(
                 run_compiler(
                     &compile_args,
                     source,
@@ -102,13 +102,13 @@ pub fn reduce<'a>(
                 ),
                 "failed to compile after reduction pass: {}", $pass
             )?;
-            let Some(disassembly) = disassembly else {
+            let Some(next) = next else {
                 ui::error!(
                     "unexpected: failed to compile after reduction pass: {}; please report this bug", $pass
                 );
                 return Ok($known_good_context);
             };
-            if disassembly != current_disassembly {
+            if &next.disassembly != &current.disassembly {
                 ui::error!(
                     "unexpected: disassembly changed after reduction pass: {}; please report this bug", $pass
                 );
@@ -128,7 +128,7 @@ pub fn reduce<'a>(
         run_range_reduction(
             pass,
             &compile_args,
-            &current_disassembly,
+            &current,
             source,
             &previous_context,
             chunks,
@@ -156,7 +156,7 @@ pub fn reduce<'a>(
         run_range_reduction(
             pass,
             &compile_args,
-            &current_disassembly,
+            &current,
             source,
             &previous_context,
             lines,
@@ -318,7 +318,7 @@ fn remove_useless_lines(context: &str) -> String {
 fn run_range_reduction(
     pass_name: &str,
     compile_args: &RunCompilerArgs,
-    expected_disassembly: &str,
+    expected: &CompilerTestOutput,
     source: &str,
     context: &str,
     ranges: Vec<(usize, usize)>,
@@ -414,7 +414,7 @@ fn run_range_reduction(
             for (start, end, temp_disassembly) in message_buf.drain(..) {
                 current_end = start;
                 match temp_disassembly? {
-                    Some(x) if x == expected_disassembly => {
+                    Some(x) if &x == expected => {
                         code_blocks_len -= end - start;
                         for code in &mut code_blocks[start..end] {
                             // setting the block to empty rather than removing the vec, which causes
@@ -449,6 +449,16 @@ struct RunCompilerArgs {
     compiler_flags: Vec<String>,
 }
 
+#[derive(PartialEq)]
+struct CompilerTestOutput {
+    // for the output to be considered "the same", it must have
+    // the exact same disassembly for the target function.
+    // We also check the number of warnings to avoid generating
+    // more warnings by removing implementations
+    disassembly: String,
+    num_warnings: u32,
+}
+
 /// Run the compiler and get the disassembly
 #[cu::context("failed to run compiler on the reduced context")]
 fn run_compiler(
@@ -456,7 +466,7 @@ fn run_compiler(
     source: &str,
     context: &str,
     print_error: bool,
-) -> cu::Result<Option<String>> {
+) -> cu::Result<Option<CompilerTestOutput>> {
     let mut temp_source_file = cu::check!(
         TempFileBuilder::new().suffix(".cpp").tempfile(),
         "fail to create temp source file for test compiling reduced context"
@@ -491,6 +501,17 @@ fn run_compiler(
             );
         }
         return Ok(None);
+    }
+
+    let stderr = String::from_utf8_lossy_owned(output.stderr);
+    let mut num_warnings = 0;
+    for line in stderr.lines() {
+        let line = line.trim();
+        if let Some(x) = line.strip_suffix("warnings generated.") {
+            if let Ok(x) = cu::parse::<u32>(x.trim()) {
+                num_warnings = x;
+            }
+        }
     }
 
     // find the address of the function in interest
@@ -587,12 +608,15 @@ fn run_compiler(
     }
 
     let output = String::from_utf8(output.stdout)?;
-    let output = output
+    let disassembly = output
         .lines()
         .skip_while(|x| !x.starts_with("Disassembly of section"))
         .skip(1)
         .map(|x| x.trim())
         .join("\n");
 
-    Ok(Some(output))
+    Ok(Some(CompilerTestOutput {
+        disassembly,
+        num_warnings,
+    }))
 }

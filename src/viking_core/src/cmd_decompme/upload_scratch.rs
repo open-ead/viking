@@ -98,7 +98,7 @@ pub fn run_upload(
     };
     if request_json.len() > 2_621_440 {
         ui::warn!(
-            "Request size = {} > 2.5MB, decomp.me will reject it!!",
+            "Request size = {} > 2.5MB, which is the size limit for decomp.me uploads!",
             ui::ByteFormat(request_json.len() as u32)
         );
         ui::note!(
