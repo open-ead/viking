@@ -434,9 +434,12 @@ fn run_range_reduction(
         }
     }
     let elapsed = start.elapsed();
-    println!();
-    println!("{pass_name} done in {:.02}s", elapsed.as_secs_f32());
-    Ok(code_blocks.join(""))
+    let output = code_blocks.join("");
+    println!("; done in {:.02}s: {}",
+        elapsed.as_secs_f32(),
+        ui::ByteFormat(output.len() as u32),
+    );
+    Ok(output)
 }
 
 #[derive(Clone)]
@@ -487,6 +490,8 @@ fn run_compiler(
         command.arg("--sysroot").arg(sysroot);
     }
     command.args(&compile_args.compiler_flags);
+    // turn off color so warnings below aren't missed
+    command.arg("-fdiagnostics-color=never");
     command.arg("-c");
     command.arg("-o");
     command.arg(temp_object_file.path());
@@ -506,11 +511,8 @@ fn run_compiler(
     let stderr = String::from_utf8_lossy_owned(output.stderr);
     let mut num_warnings = 0;
     for line in stderr.lines() {
-        let line = line.trim();
-        if let Some(x) = line.strip_suffix("warnings generated.") {
-            if let Ok(x) = cu::parse::<u32>(x.trim()) {
-                num_warnings = x;
-            }
+        if line.contains(": warning:") {
+            num_warnings += 1;
         }
     }
 
