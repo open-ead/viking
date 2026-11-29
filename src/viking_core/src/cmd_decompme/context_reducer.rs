@@ -2,6 +2,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::mpsc;
+use std::time::Instant;
 
 use colored::Colorize;
 use itertools::Itertools;
@@ -14,6 +15,7 @@ use crate::cmd_decompme::slop;
 use crate::cmd_decompme::{Args, ContextReductionLevel};
 
 #[cu::context("failed to reduce context")]
+#[allow(clippy::too_many_arguments)]
 pub fn reduce<'a>(
     config: &Config,
     args: &Args,
@@ -305,6 +307,7 @@ fn remove_useless_lines(context: &str) -> String {
     out
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_range_reduction(
     pass_name: &str,
     compile_args: &RunCompilerArgs,
@@ -316,7 +319,7 @@ fn run_range_reduction(
     end_window: Option<usize>,
     single_iteration: bool,
 ) -> cu::Result<String> {
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     // normalize the code blocks so we can just concatenate them
     let mut code_blocks = ranges
         .into_iter()

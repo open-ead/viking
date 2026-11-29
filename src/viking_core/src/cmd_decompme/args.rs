@@ -114,10 +114,6 @@ impl ContextReductionLevel {
         let i = cu::parse::<usize>(s)?;
         Ok(*cu::check!(Self::VARIANTS.get(i), "out of range: {i}")?)
     }
-
-    pub fn max_level_num() -> usize {
-        Self::VARIANTS.len() - 1
-    }
 }
 
 /// Parse the args. If None is returned, the help or error message

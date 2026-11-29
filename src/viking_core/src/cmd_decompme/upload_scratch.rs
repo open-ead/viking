@@ -91,19 +91,22 @@ pub fn run_upload(
     let api_base = &args.decomp_me_api;
 
     let request_json = json::stringify(&request)?;
-    let prompt_hint = "note that your source file paths will be revealed if you continue";
+    let prompt_hint = if args.context_reduction_level() == ContextReductionLevel::NoReduction {
+        Some("note that your source file paths will be revealed if you continue")
+    } else {
+        Some("source file paths scrubbed by context reduction")
+    };
     if request_json.len() > 2_621_440 {
         ui::warn!(
             "Request size = {} > 2.5MB, decomp.me will reject it!!",
             ui::ByteFormat(request_json.len() as u32)
         );
         ui::note!(
-            "Try the maximum context reduction level with -R{}; -Rhelp for more information",
-            ContextReductionLevel::max_level_num()
+            "try reducing the context more with -R2 (or -R3 if still too large); -Rhelp for more information",
         );
-        ui::confirm("Upload anyway?", false, Some(prompt_hint))?;
+        ui::confirm("Upload anyway?", false, prompt_hint)?;
     } else {
-        ui::confirm("Upload?", true, Some(prompt_hint))?;
+        ui::confirm("Upload?", true, prompt_hint)?;
     }
 
     ui::print_step("uploading...");

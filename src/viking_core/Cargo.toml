@@ -19,7 +19,7 @@ colored = "2"
 cpp_demangle = "0.4.0"
 crossterm = "0.27.0"
 csv = "1.1.0"
-cu = { package = "pistonite-cu", version = "0.9.9", features = ["fs", "yaml", "toml", "json", "derive"] }
+cu = { package = "pistonite-cu", version = "0.9.10", features = ["fs", "yaml", "toml", "json", "derive", "parse-impl"] }
 env_logger = "0.11.11"
 inquire = "0.7.4"
 itertools = "0.15.0"

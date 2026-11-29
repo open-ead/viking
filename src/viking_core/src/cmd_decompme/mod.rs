@@ -16,4 +16,6 @@ mod slop {
     pub use strip_comments::*;
     mod split_into_lines;
     pub use split_into_lines::*;
+    mod load_compdb_fast;
+    pub use load_compdb_fast::*;
 }

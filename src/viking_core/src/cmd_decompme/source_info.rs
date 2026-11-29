@@ -1,10 +1,11 @@
 use std::path::Path;
 use std::process::Command;
+use std::time::Instant;
 
 use clang::{Clang, Entity as ClangEntity, Index as ClangIndex};
 use colored::Colorize;
 use cu::pre::*;
-use json_compilation_db::{Entries as CompDbEntries, Entry as CompDbEntry};
+use json_compilation_db::Entry as CompDbEntry;
 use tempfile::Builder as TempFileBuilder;
 
 use crate::config::Config;
@@ -13,6 +14,7 @@ use crate::ui;
 
 use crate::cmd_decompme::Args;
 use crate::cmd_decompme::context_reducer;
+use crate::cmd_decompme::slop;
 
 /// Information after discovering and preprocessing the source
 #[derive(Default)]
@@ -30,19 +32,15 @@ pub fn prepare_source_info(
     function_info: &fl::Info,
 ) -> cu::Result<PreprocessedSource> {
     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/tools/decompme.rs#L497
-    ui::step!("source file: {}", source_file.dimmed());
+    ui::step!("found source file: {}", source_file.dimmed());
 
     let (entry, source_path) = {
-        let compilation_db = load_compilation_database(config, args)?;
         let source_file_abs = Path::new(source_file).normalize_exists()?;
-        let mut entry = cu::check!(
-            compilation_db
-                .into_iter()
-                .find(|e| e.file == source_file_abs),
-            "compile_commands.json does not contain '{}'",
-            source_file_abs.display()
-        )?;
         let source_path = source_file_abs.into_utf8()?;
+
+        let start = Instant::now();
+        let mut entry = load_compilation_database_entry(config, args, &source_path)?;
+        cu::debug!("load compdb took {}ms", start.elapsed().as_millis());
 
         remove_output_flags(&mut entry.arguments);
 
@@ -57,11 +55,14 @@ pub fn prepare_source_info(
         function_info.offset,
     );
 
+    ui::print_step("running the preprocessor...");
+
     let PreprocessorOutput {
         context,
         system_include_dirs,
     } = {
         let mut preprocessor_output = run_preprocessor(&entry)?;
+        ui::print_step("finding the target function...");
         match extract_function_from_source(&mut preprocessor_output.context, function_info.name()) {
             Ok(function_source) => {
                 output_source.push_str(&function_source);
@@ -128,7 +129,7 @@ pub fn prepare_source_info(
     )?;
 
     ui::step!(
-        "context: {} ({} lines)",
+        "produced context: {} ({} lines)",
         ui::ByteFormat(context.len() as u32),
         context.lines().count(),
     );
@@ -142,8 +143,11 @@ pub fn prepare_source_info(
 
 /// Read and parse compile_commands.json
 #[cu::context("failed to load compilation database")]
-fn load_compilation_database(config: &Config, args: &Args) -> cu::Result<CompDbEntries> {
-    // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/tools/decompme.rs#L52
+fn load_compilation_database_entry(
+    config: &Config,
+    args: &Args,
+    source_file: &str,
+) -> cu::Result<CompDbEntry> {
     // Read the whole file at once and parse the JSON manually.
     // json_compilation_db::from_file is terribly slow.
     let data_str = match &args.compilation_database {
@@ -166,7 +170,7 @@ fn load_compilation_database(config: &Config, args: &Args) -> cu::Result<CompDbE
             cu::fs::read_string(path)?
         }
     };
-    json::parse::<CompDbEntries>(&data_str)
+    slop::load_compdb_fast(&data_str, source_file)
 }
 
 /// Remove -c and -o flags
@@ -195,10 +199,6 @@ fn run_preprocessor(entry: &CompDbEntry) -> cu::Result<PreprocessorOutput> {
     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/tools/decompme.rs#L275
     let command = &entry.arguments;
 
-    // if args.real_preprocessor {
-    // we really want to do -fdirectives-only but older clang doesn't have
-    // it... so right now we have an AI generated preprocessor that does
-    // the same.
     let output = Command::new(&command[0])
         .current_dir(&entry.directory)
         .arg("-E")
@@ -220,14 +220,10 @@ fn run_preprocessor(entry: &CompDbEntry) -> cu::Result<PreprocessorOutput> {
     // Post-process the preprocessed output to make it smaller by un-including
     // system headers (e.g. C and C++ standard library headers).
     let system_include_dirs = get_system_include_paths(stderr);
-    // let source = uninclude_includes(stdout, &system_include_dirs);
     Ok(PreprocessorOutput {
         context: stdout,
         system_include_dirs,
     })
-    // } else {
-    //     preprocessor::preprocess_includes(&command[0], &command[1..], &entry.directory, &entry.file)
-    // }
 }
 
 #[derive(Debug, Default)]
@@ -250,81 +246,6 @@ fn get_system_include_paths(stderr: &str) -> Vec<String> {
         .filter(|path| Path::new(path).is_dir())
         .collect()
 }
-
-// /// Strip unnecessary stuff in the context to reduce the size of the request
-// ///
-// /// This makes the context around 85~92% of what uncompacted context is.
-// fn compact_context(context: &str) -> String {
-//     let context = strip_comments(context);
-//     let mut out = String::new();
-//     for line in context.lines() {
-//         // remove whitespaces
-//         let line = line.trim();
-//         if line.is_empty() || line.starts_with("# ") {
-//             continue;
-//         }
-//         if line.starts_with('#') && !out.ends_with('\n') {
-//             out.push('\n');
-//         }
-//         // if there are quotes in the line it's trickier to process
-//         if !line.contains(['\'', '"']) {
-//             let mut line_compact = String::new();
-//             let mut is_space = true;
-//             for c in line.chars() {
-//                 if c == ' ' {
-//                     if is_space {
-//                         continue;
-//                     }
-//                     is_space = true;
-//                 } else {
-//                     is_space = false;
-//                 }
-//                 line_compact.push(c);
-//             }
-//             let l = line_compact
-//                 .replace("if (", "if(")
-//                 .replace("for (", "for(")
-//                 .replace("while (", "while(")
-//                 .replace("do {", "do{")
-//                 // cannot do it on the left side because it might combine to
-//                 // form other operators
-//                 .replace("== ", "==")
-//                 .replace("= ", "=")
-//                 .replace(" + ", "+")
-//                 .replace(" - ", "-")
-//                 .replace(" * ", "*")
-//                 .replace(" / ", "/")
-//                 .replace(" % ", "%")
-//                 .replace(" > ", ">")
-//                 .replace(" < ", "<")
-//                 .replace(" << ", "<<")
-//                 .replace(" >> ", ">>")
-//                 .replace(" ^ ", "^")
-//                 .replace("{ ", "{")
-//                 .replace("( ", "(")
-//                 .replace("[ ", "[")
-//                 // these are not safe to replace because
-//                 // C99 requires a space after macro name
-//                 // .replace(" {", "{")
-//                 // .replace(" (", "(")
-//                 // .replace(" [", "[")
-//                 .replace(" }", "}")
-//                 .replace(" )", ")")
-//                 .replace(" ]", "]")
-//                 .replace("} ", "}")
-//                 .replace(") ", ")")
-//                 .replace("] ", "]");
-//             out.push_str(&l);
-//         } else {
-//             out.push_str(line);
-//         }
-//         // optimize out unnecessary new lines
-//         if !line.ends_with([';', '{', '[', '(', ',']) {
-//             out.push('\n');
-//         }
-//     }
-//     out
-// }
 
 /// Extract a function from the preprocessed source, splitting it to just the function as the
 /// source, with the remaining being the context

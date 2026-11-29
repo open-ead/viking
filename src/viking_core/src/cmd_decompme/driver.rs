@@ -76,12 +76,15 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
     }
 
     if let Some(flags_str) = &source_info.compiler_flags {
-        ui::step!("compile flags: {}", flags_str.as_str().clear().dimmed());
+        ui::step!(
+            "found compile flags: {}",
+            flags_str.as_str().clear().dimmed()
+        );
     }
     if let ConfigDecompMeTarget::Preset { preset_id } = &decomp_me_config.target {
-        ui::step!("preset id: {preset_id}");
+        ui::step!("using preset id: {preset_id}");
     }
-    ui::step!("offset: {:#x}", function_info.offset);
+    ui::step!("using offset: {:#x}", function_info.offset);
 
     let diff_flags = vec![format!("--adjust-vma={:#x}", function_info.offset)];
 
