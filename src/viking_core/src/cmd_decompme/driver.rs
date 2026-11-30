@@ -86,6 +86,11 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
     }
     ui::step!("using offset: {:#x}", function_info.offset);
 
+    if args.dry_run {
+        println!("not uploading because of --dry-run");
+        return Ok(());
+    }
+
     let diff_flags = vec![format!("--adjust-vma={:#x}", function_info.offset)];
 
     let source = ScratchSource {

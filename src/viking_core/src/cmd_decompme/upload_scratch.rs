@@ -101,9 +101,7 @@ pub fn run_upload(
             "Request size = {} > 2.5MB (the size limit for decomp.me uploads)",
             ui::ByteFormat(request_json.len() as u32)
         );
-        ui::note!(
-            "try reducing the context more with -R2 (or -R3 if still too large); -Rhelp for more information",
-        );
+        ui::note!("try reducing the context more with -R2; -Rhelp for more information",);
         ui::confirm("Upload anyway?", false, prompt_hint)?;
     } else {
         ui::confirm("Upload?", true, prompt_hint)?;

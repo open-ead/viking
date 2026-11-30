@@ -1,7 +1,6 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
-use std::range::Range;
 use std::sync::mpsc;
 use std::time::Instant;
 
@@ -57,7 +56,7 @@ pub fn reduce<'a>(
 
     if args.export_current.is_none() {
         // skip the compilation below, which takes a few seconds
-        if level <= ContextReductionLevel::MechanicalPass {
+        if level <= ContextReductionLevel::Fast {
             return Ok(context);
         }
     }
@@ -86,7 +85,7 @@ pub fn reduce<'a>(
         ui::note!("current disassembly exported to {path}");
     }
 
-    if level <= ContextReductionLevel::MechanicalPass {
+    if level <= ContextReductionLevel::Fast {
         return Ok(context);
     }
 
@@ -122,68 +121,53 @@ pub fn reduce<'a>(
         }
     }
 
-    let pass = "reduce by chunks";
+    // note: the target size assumes no indentation, so the
+    // final size will be ~10% larger
+
+    let pass = "large-window reduction";
     let previous_context = context;
+    let tree = slop::LexicalTree::new(&previous_context);
     let context = cu::check!(
-        run_range_reduction(
+        run_lexical_reduction(
             pass,
             &compile_args,
             &current,
             source,
-            &previous_context,
-            slop::split_into_chunks,
-            // start from the single-chunk pass directly, as the chunks
-            // are already big
-            Some(1),
-            None,
-            // single iteration gives a good enough result
-            Some(1),
+            tree,
+            1,
+            1_800_000, // ~ 1.8MB
         ),
-        "failed to reduce context by chunks"
+        "failed to reduce context: pass {pass}"
     )?;
     metrics.update(&context);
     metrics.print(pass);
     check_disassemly!(pass, known_good_context, context);
 
-    if level <= ContextReductionLevel::ChunkPass {
+    if level <= ContextReductionLevel::LargeWindow {
         return Ok(context);
     }
 
-    let pass = "reduce by lines";
+    let pass = "small-window reduction";
     let previous_context = context;
+    let tree = slop::LexicalTree::new(&previous_context);
     let context = cu::check!(
-        run_range_reduction(
-            pass,
-            &compile_args,
-            &current,
-            source,
-            &previous_context,
-            slop::split_into_lines,
-            None,
-            Some(63),
-            Some(1),
-        ),
-        "failed to reduce context by lines"
+        run_lexical_reduction(pass, &compile_args, &current, source, tree, 2, 1_200_000,),
+        "failed to reduce context: pass {pass}"
     )?;
     metrics.update(&context);
     metrics.print(pass);
     check_disassemly!(pass, known_good_context, context);
 
-    let pass = "reduce by lines (small window)";
+    if level <= ContextReductionLevel::SmallWindow {
+        return Ok(context);
+    }
+
+    let pass = "max reduction";
     let previous_context = context;
+    let tree = slop::LexicalTree::new(&previous_context);
     let context = cu::check!(
-        run_range_reduction(
-            pass,
-            &compile_args,
-            &current,
-            source,
-            &previous_context,
-            slop::split_into_lines,
-            None,
-            None,
-            Some(3),
-        ),
-        "failed to reduce context by lines"
+        run_lexical_reduction(pass, &compile_args, &current, source, tree, 4, 80_000,),
+        "failed to reduce context: pass {pass}"
     )?;
     metrics.update(&context);
     metrics.print(pass);
@@ -336,42 +320,52 @@ fn run_lexical_reduction(
     compile_args: &RunCompilerArgs,
     expected: &CompilerTestOutput,
     source: &str,
-    context: &str,
     mut tree: slop::LexicalTree,
-    bytes_window: Range<usize>,
     max_iterations_per_window: usize,
+    target_size: usize,
 ) -> cu::Result<String> {
     let start = Instant::now();
     let num_threads = std::thread::available_parallelism()
         .map(usize::from)
         .unwrap_or(4);
-    let mut window = bytes_window.start.min(tree.len() / num_threads).max(1);
-    let end_window = bytes_window.end;
+    let mut window = (tree.len() / num_threads).max(1);
     let mut message_buf = Vec::with_capacity(num_threads);
     let mut removable = Vec::with_capacity(num_threads);
     let mut removable_ok_buf = Vec::with_capacity(num_threads);
 
-    while window > end_window {
-        let mut cur_window_iterations = 0;
+    let mut cur_window_iterations = 0;
+    'outer: while window > 64 {
         let mut did_remove = false;
         let mut cur_end = usize::MAX;
         while cur_end > 0 {
             let tree_len = tree.len();
+            let tree_len_upper = tree.len_upperbound(0);
+            if tree_len_upper < target_size {
+                break 'outer;
+            }
             cur_end = cur_end.min(tree_len);
             {
                 let mut stderr = std::io::stderr().lock();
-                let _ = write!(
-                    stderr,
-                    "\r\x1b[2K[{} using {} threads] window: {}, {} ({})",
-                    pass_name.bright_cyan(),
-                    num_threads,
-                    ui::ByteFormat(window as u32),
-                    ui::Percent(
-                        (tree_len - cur_end) as u32,
-                        tree_len as u32
-                    ),
-                    ui::ByteFormat(tree_len as u32)
-                );
+                if window * (num_threads + 1) >= tree_len {
+                    let _ = write!(
+                        stderr,
+                        "\r\x1b[2K[{} using {} threads] window: {}, {}",
+                        pass_name.bright_cyan(),
+                        num_threads,
+                        ui::ByteFormat(window as u32),
+                        ui::ByteFormat(tree_len as u32)
+                    );
+                } else {
+                    let _ = write!(
+                        stderr,
+                        "\r\x1b[2K[{} using {} threads] window: {}, {}, {}",
+                        pass_name.bright_cyan(),
+                        num_threads,
+                        ui::ByteFormat(window as u32),
+                        ui::Percent((tree_len - cur_end) as u32, tree_len as u32),
+                        ui::ByteFormat(tree_len as u32)
+                    );
+                }
                 let _ = stderr.flush();
             }
 
@@ -387,9 +381,9 @@ fn run_lexical_reduction(
                     let tree = &tree;
                     let send = &send;
                     s.spawn(move |_| {
-                        let mut test_code = String::with_capacity(tree_len);
+                        let mut test_code = String::with_capacity(tree_len_upper);
                         // for testing we do not need have indentation
-                        tree.fill_code_with_spans_removed(&mut test_code, &[(start,real_end)], 0);
+                        tree.fill_code_with_spans_removed(&mut test_code, &[(start, real_end)], 0);
                         let out = run_compiler(compile_args, source, &test_code, false);
                         let _ = send.send((start, real_end, out));
                     });
@@ -404,7 +398,9 @@ fn run_lexical_reduction(
             for (start, end, temp_disassembly) in message_buf.drain(..) {
                 // update starting position for next iteration
                 cur_end = start;
-                if let Some(x) = temp_disassembly? && &x == expected {
+                if let Some(x) = temp_disassembly?
+                    && &x == expected
+                {
                     removable.push((start, end))
                 }
             }
@@ -418,7 +414,7 @@ fn run_lexical_reduction(
                         let tree = &tree;
                         let removable = &removable;
                         s.spawn(move |_| {
-                            let mut test_code = String::with_capacity(tree_len);
+                            let mut test_code = String::with_capacity(tree_len_upper);
                             tree.fill_code_with_spans_removed(&mut test_code, &removable[0..=i], 0);
                             let out = run_compiler(compile_args, source, &test_code, false);
                             let _ = send.send((i, out));
@@ -426,18 +422,18 @@ fn run_lexical_reduction(
                     }
                 });
                 removable_ok_buf.clear();
-                for _ in 0..removable.len() {
-                    removable_ok_buf.push(false);
-                }
+                removable_ok_buf.extend(std::iter::repeat_n(false, removable.len()));
                 drop(send);
                 for (i, temp_disassembly) in recv {
-                    if let Some(x) = temp_disassembly? && &x == expected {
+                    if let Some(x) = temp_disassembly?
+                        && &x == expected
+                    {
                         // 0..=i is removable
                         removable_ok_buf[i] = true;
                     }
                 }
-                let keep = 1 + removable_ok_buf[1..].iter().take_while(|x|**x).count();
-                if keep < removable.len()  {
+                let keep = 1 + removable_ok_buf[1..].iter().take_while(|x| **x).count();
+                if keep < removable.len() {
                     cur_end = removable[keep].1;
                     removable.truncate(keep);
                 }
@@ -446,14 +442,15 @@ fn run_lexical_reduction(
                 tree.remove(start, end);
                 did_remove = true;
             }
-            cur_window_iterations += 1;
-            let mut shrink_window = !did_remove;
-            if !shrink_window && cur_window_iterations >= max_iterations_per_window {
-                shrink_window = true;
-            }
-            if shrink_window {
-                window /= 4;
-            }
+        }
+        cur_window_iterations += 1;
+        let mut shrink_window = !did_remove;
+        if !shrink_window && cur_window_iterations >= max_iterations_per_window {
+            shrink_window = true;
+        }
+        if shrink_window {
+            cur_window_iterations = 0;
+            window /= 2;
         }
     }
     let output = tree.code(4);
@@ -471,210 +468,6 @@ fn run_lexical_reduction(
 
     Ok(output)
 }
-
-#[allow(clippy::too_many_arguments)]
-fn run_range_reduction<RANGE: Fn(&str) -> Vec<(usize, usize)>>(
-    pass_name: &str,
-    compile_args: &RunCompilerArgs,
-    expected: &CompilerTestOutput,
-    source: &str,
-    context: &str,
-    range_fn: RANGE,
-    initial_window: Option<usize>,
-    end_window: Option<usize>,
-    max_iteration_per_window: Option<usize>,
-) -> cu::Result<String> {
-    let start = Instant::now();
-    let mut code_blocks = format_range_code_blocks(context, range_fn(context));
-    let num_threads = std::thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(4);
-    let mut window = initial_window.unwrap_or((code_blocks.len() / num_threads).max(1));
-    let mut message_buf = Vec::with_capacity(num_threads);
-    let mut removable = Vec::with_capacity(num_threads);
-    let mut removable_ok_buf = Vec::with_capacity(num_threads);
-    let end_window = end_window.unwrap_or(0);
-
-    while window > end_window {
-        let mut cur_window_iterations = 0;
-        let mut code_blocks_len = code_blocks.len();
-        let mut did_remove = false;
-        let cap = code_blocks.iter().map(|x| x.len()).sum::<usize>();
-        let mut current_end = code_blocks.len();
-        while current_end > 0 {
-            {
-                let mut stderr = std::io::stderr().lock();
-                let _ = write!(
-                    stderr,
-                    "\r\x1b[2K[{} using {num_threads} threads] window: {window}, {} ({} blocks)",
-                    pass_name.bright_cyan(),
-                    ui::Percent(
-                        code_blocks.len() as u32 - current_end as u32,
-                        code_blocks.len() as u32
-                    ),
-                    code_blocks_len
-                );
-                let _ = stderr.flush();
-            }
-            // each process will take approximately the same time so we will
-            // just spawn and join in local groups instead of using a more complicated
-            // thread pool
-            let (send, recv) = mpsc::channel();
-            rayon::scope(|s| {
-                let mut end = current_end;
-                for _ in 0..num_threads {
-                    let mut count = 0;
-                    let mut start = end;
-                    while count < window {
-                        if start == 0 {
-                            break;
-                        }
-                        start -= 1;
-                        if !code_blocks[start].is_empty() {
-                            count += 1;
-                        }
-                    }
-                    if end <= start {
-                        break;
-                    }
-                    // submit a job for testing from start..end
-                    // explicitly move a reference into the closure
-                    let send = &send;
-                    let code_blocks = &code_blocks;
-                    s.spawn(move |_| {
-                        let mut test_context = String::with_capacity(cap);
-                        for block in &code_blocks[..start] {
-                            test_context.push_str(block);
-                        }
-                        for block in &code_blocks[end..] {
-                            test_context.push_str(block);
-                        }
-                        let temp_disassembly =
-                            run_compiler(compile_args, source, &test_context, false);
-                        let _ = send.send((start, end, temp_disassembly));
-                    });
-                    end = start;
-                }
-            });
-            message_buf.clear();
-            drop(send);
-            message_buf.extend(recv);
-            message_buf.sort_by_key(|(start, _, _)| std::cmp::Reverse(*start));
-            // ranges that can be removed individually, sorted by start descending
-            removable.clear();
-            for (start, end, temp_disassembly) in message_buf.drain(..) {
-                current_end = start;
-                match temp_disassembly? {
-                    Some(x) if &x == expected => removable.push((start, end)),
-                    _ => {
-                        // no or different output - this chunk is important
-                    }
-                }
-            }
-            if removable.len() > 1 {
-                // each range was tested by removing it alone, but removing all of them
-                // together can still change the output (for example, A and B are
-                // redundant declarations, so either one can be removed, but not both)
-                let (send, recv) = mpsc::channel();
-                rayon::scope(|s| {
-                    // test removing 0..=i together
-                    for i in 1..removable.len() {
-                        let send = &send;
-                        let code_blocks = &code_blocks;
-                        let removable = &removable;
-                        s.spawn(move |_| {
-                            let mut test_context = String::with_capacity(cap);
-                            for (j, block) in code_blocks.iter().enumerate() {
-                                if block.is_empty() {
-                                    continue;
-                                }
-                                if !removable[..=i].iter().any(|(start, end)| (*start..*end).contains(&j)) {
-                                    test_context.push_str(block);
-                                }
-                            }
-                            let temp_disassembly = run_compiler(compile_args, source, &test_context, false);
-                            let _ = send.send((i, temp_disassembly));
-                        })
-                    }
-                });
-                removable_ok_buf.clear();
-                for _ in 0..removable.len() {
-                    removable_ok_buf.push(false);
-                }
-                drop(send);
-                for (i, temp_disassembly) in recv {
-                    match temp_disassembly? {
-                        Some(x) if &x == expected => {
-                            // 0..=i is removable
-                            removable_ok_buf[i] = true;
-                        }
-                        _ => {
-                            // no or different output, this chunk is important
-                        }
-                    }
-                }
-
-                // removable[0] can always be removed
-                let keep = 1 + removable_ok_buf[1..].iter().take_while(|x|**x).count();
-                if keep < removable.len()  {
-                    current_end = removable[keep].1;
-                    removable.truncate(keep);
-                }
-            }
-            for (start, end) in removable.iter().copied() {
-                code_blocks_len -= end - start;
-                for code in &mut code_blocks[start..end] {
-                    // setting the block to empty rather than removing the vec, which causes
-                    // the blocks to shift
-                    code.clear();
-                }
-                did_remove = true;
-            }
-        }
-        cur_window_iterations += 1;
-        let mut shrink_window = !did_remove;
-        if !shrink_window && let Some(max) = max_iteration_per_window && cur_window_iterations >= max {
-            shrink_window = true;
-        }
-        if shrink_window {
-            // re-format the code
-            code_blocks = {
-                let code = code_blocks.join("");
-                format_range_code_blocks(&code, range_fn(&code))
-            };
-            window /= 2;
-        }
-    }
-    let code_blocks_len = code_blocks.iter().filter(|x|!x.is_empty()).count();
-    let output = code_blocks.join("");
-    {
-        let mut stderr = std::io::stderr().lock();
-        let _ = writeln!(
-            stderr,
-            "\r\x1b[2K[{}] done in {:.02}s, {} ({} blocks)",
-            pass_name.bright_cyan(),
-            start.elapsed().as_secs_f32(),
-            ui::ByteFormat(output.len() as u32),
-            code_blocks_len
-        );
-        let _ = stderr.flush();
-    }
-    Ok(output)
-}
-
-// normalize the code blocks so we can just concatenate them
-fn format_range_code_blocks(code: &str, ranges: Vec<(usize, usize)>) -> Vec<String> {
-    ranges
-        .into_iter()
-        .flat_map(|(start, end)| {
-            let x = code[start..end].trim_end();
-            if x.trim_start().is_empty() {
-                return None;
-            }
-            Some(format!("{x}\n"))
-        }).collect()
-}
-
 
 #[derive(Clone)]
 struct RunCompilerArgs {

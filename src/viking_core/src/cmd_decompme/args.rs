@@ -55,6 +55,11 @@ pub struct Args {
     #[clap(long)]
     pub export_compiler_flags: Option<String>,
 
+    /// Do not actually upload. May be combined with the --export-* flags
+    /// to only export data.
+    #[clap(short = 'n', long)]
+    pub dry_run: bool,
+
     /// Name of the function to upload
     pub function_name: String,
 }
@@ -70,14 +75,17 @@ pub enum ContextReductionLevel {
     NoReduction,
     /// Un-include system headers, strip comments and other preprocessor metadata.
     #[default]
-    MechanicalPass,
-    /// Remove top-level lexical scopes that do not change the function being compared. Produce a
-    /// much smaller context but takes much longer. Use this if the default level does not fix the
-    /// request size restriction.
-    ChunkPass,
-    /// Remove granular chunks of lines that do not change the function being compared. Produce a
-    /// even smaller context but takes even longer. WARNING: This may change implementation of other functions.
-    LinePass,
+    Fast,
+    /// Large-window lexical reduction with a low risk of changing implementation of
+    /// unrelated functions.
+    LargeWindow,
+    /// Small-window lexical reduction.
+    /// Make the request as small as possible in a reasonable amount of time. High risk
+    /// to change unrelated functions.
+    SmallWindow,
+    /// Max reduction. This should not be used unless the context must be made as small as possible.
+    /// Takes an extremely large amount of time.
+    Max,
 }
 impl ContextReductionLevel {
     fn parse_from_arg(s: &str) -> cu::Result<Self> {

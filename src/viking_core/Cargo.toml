@@ -57,10 +57,10 @@ strum = { version = "0.28.0", features = ["derive"], optional = true }
 pyo3-build-config = "0.28.2"
 
 [features]
-# default = []
+default = []
 # uncomment below for development for rust-analyzer, or set in your local rust-analyzer
 # config the default feature set it should use
-default = [ "python" ]
+# default = [ "python" ]
 python = [ "dep:pyo3", "global-allocator", "cmd-all" ]
 global-allocator = [ "dep:mimalloc" ]
 
