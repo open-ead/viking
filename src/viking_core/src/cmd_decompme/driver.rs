@@ -43,23 +43,54 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
     let function = orig_elf.get_function(function_info.offset as u64, function_info.size as u64)?;
 
     let target_asm = disassembly::create_disassembly(&function_info, &function)?;
+    if let Some(path) = &args.export_target {
+        cu::debug!("exporting target disassembly to: {path}");
+        cu::fs::write(path, &target_asm)?;
+        ui::note!("target disassembly exported to {path}");
+    }
+
     let source_info = create_source_info(config, &args, &decomp_elf, &function_info)?;
+    if let Some(path) = &args.export_source {
+        cu::debug!("exporting source code to: {path}");
+        cu::fs::write(path, &source_info.source)?;
+        ui::note!("source code exported to {path}");
+    }
+    if let Some(path) = &args.export_context {
+        cu::debug!("exporting context to: {path}");
+        cu::fs::write(path, &source_info.context)?;
+        ui::note!("context exported to {path}");
+    }
+    if let Some(path) = &args.export_compiler_flags {
+        cu::debug!("exporting compiler flags to: {path}");
+        match &source_info.compiler_flags {
+            None => {
+                ui::warn!(
+                    "compiler flags not found in compile_commands.json, not exporting compiler flags"
+                );
+            }
+            Some(flags) => {
+                cu::fs::write(path, flags)?;
+                ui::note!("compiler flags exported to {path}");
+            }
+        }
+    }
 
     if let Some(flags_str) = &source_info.compiler_flags {
-        ui::step!("compile flags: {}", flags_str.as_str().clear().dimmed());
+        ui::step!(
+            "processed compile flags: {}",
+            flags_str.as_str().clear().dimmed()
+        );
     }
     if let ConfigDecompMeTarget::Preset { preset_id } = &decomp_me_config.target {
-        ui::step!("preset id: {preset_id}");
+        ui::step!("using preset id: {preset_id}");
     }
-    ui::step!("offset: {:#x}", function_info.offset);
+    ui::step!("using offset: {:#x}", function_info.offset);
 
-    ui::confirm(
-        "Upload?",
-        true,
-        Some("note that your source file paths will be revealed if you continue"),
-    )?;
+    if args.dry_run {
+        println!("not uploading because of --dry-run");
+        return Ok(());
+    }
 
-    ui::print_step("uploading...");
     let diff_flags = vec![format!("--adjust-vma={:#x}", function_info.offset)];
 
     let source = ScratchSource {
@@ -73,13 +104,11 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
     };
     let urls = upload_scratch::run_upload(decomp_me_config, &args, source)?;
 
-    ui::note!(
-        "created scratch for \'{}\'.\n\n\
+    println!(
+        "scratch created successfully!\n\n\
         Claim: {}\n\
         Direct: {}",
-        demangled_name,
-        urls.claim_url,
-        urls.base_url
+        urls.claim_url, urls.base_url
     );
 
     Ok(())

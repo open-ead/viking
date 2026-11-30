@@ -6,7 +6,7 @@ use reqwest::header::CONTENT_TYPE;
 use crate::config::{ConfigDecompMe, ConfigDecompMeTarget};
 use crate::ui;
 
-use crate::cmd_decompme::Args;
+use crate::cmd_decompme::{Args, ContextReductionLevel};
 
 /// Upload scratch to decompme and return the uploaded information
 pub fn run_upload(
@@ -91,13 +91,23 @@ pub fn run_upload(
     let api_base = &args.decomp_me_api;
 
     let request_json = json::stringify(&request)?;
+    let prompt_hint = if args.context_reduction_level() == ContextReductionLevel::NoReduction {
+        Some("note that your source file paths will be revealed if you continue")
+    } else {
+        Some("source file paths scrubbed by context reduction")
+    };
     if request_json.len() > 2_621_440 {
-        ui::confirm(
-            "Request size > 2.5MB, decomp.me will reject it; Try anyway?",
-            false,
-            None,
-        )?;
+        ui::warn!(
+            "Request size = {} > 2.5MB (the size limit for decomp.me uploads)",
+            ui::ByteFormat(request_json.len() as u32)
+        );
+        ui::note!("try reducing the context more with -R2; -Rhelp for more information",);
+        ui::confirm("Upload anyway?", false, prompt_hint)?;
+    } else {
+        ui::confirm("Upload?", true, prompt_hint)?;
     }
+
+    ui::print_step("uploading...");
 
     let response = cu::check!(
         client
@@ -107,6 +117,7 @@ pub fn run_upload(
             .send(),
         "failed to send request"
     )?;
+    let response = cu::check!(response.error_for_status(), "upload request failed")?;
     let response = cu::check!(response.text(), "failed to read response text")?;
     let response = match json::parse::<ScratchResponse>(&response) {
         Ok(x) => x,
