@@ -126,23 +126,33 @@ pub fn prepare_source_info(
     // - It's faster when the context is smaller
     // - Clang sometimes segfaults or segtraps for no reason (???) when the context
     //   is not reduced.
-    ui::print_step("extracting target function from context...");
     if args.context_reduction_level() == ContextReductionLevel::NoReduction {
         ui::warn!(
             "-R0 is specified; if libclang crashes, consider trying with context reduction enabled."
         )
     }
-    match extract_function_from_source(&mut context, function_info.name()) {
-        Ok(function_source) => {
-            output_source.push_str(&function_source);
-        }
-        Err(e) => {
-            ui::error!("{e:?}");
-            ui::print_warning("Unable to automatically move function to \"Source code\" tab!");
-            output_source.push_str(
-                "// the source function was not found when creating this scratch\n\
-                    // please manually move it from the \"Context\" tab to the \"Source code\" tab",
-            );
+    if args.no_find_function {
+        ui::print_warning(
+            "--no-find-function is specified, not automatically moving function to \"Source code\" tab!",
+        );
+        output_source.push_str(
+            "// finding the source function was skipped when creating this scratch\n\
+                // please manually move it from the \"Context\" tab to the \"Source code\" tab",
+        );
+    } else {
+        ui::print_step("extracting target function from context... (-N to skip)");
+        match extract_function_from_source(&mut context, function_info.name()) {
+            Ok(function_source) => {
+                output_source.push_str(&function_source);
+            }
+            Err(e) => {
+                ui::error!("{e:?}");
+                ui::print_warning("unable to automatically move function to \"Source code\" tab!");
+                output_source.push_str(
+                    "// the source function was not found when creating this scratch\n\
+                        // please manually move it from the \"Context\" tab to the \"Source code\" tab",
+                );
+            }
         }
     }
 

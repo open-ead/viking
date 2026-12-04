@@ -27,6 +27,10 @@ pub struct Args {
     #[clap(short = 's', long)]
     pub source_file: Option<String>,
 
+    /// Skip using libclang to parse the context and extract the source function.
+    #[clap(short = 'N', long)]
+    pub no_find_function: bool,
+
     /// Specify the level to reduce the context to reduce the request size. (-Rhelp for details)
     #[clap(short = 'R', long, value_name = "LEVEL", value_parser = ContextReductionLevel::parse_from_arg)]
     context_reduction_level: Option<ContextReductionLevel>,
