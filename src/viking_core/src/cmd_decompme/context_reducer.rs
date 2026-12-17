@@ -159,8 +159,15 @@ pub fn reduce<'a>(
     let previous_context = context;
     let tree = slop::LexicalTree::new(&previous_context);
     let context = cu::check!(
-        run_lexical_reduction(pass, &compile_args, &current, &source, tree, 2,
-            1_200_000usize.saturating_sub(source_size)),
+        run_lexical_reduction(
+            pass,
+            &compile_args,
+            &current,
+            &source,
+            tree,
+            2,
+            1_200_000usize.saturating_sub(source_size)
+        ),
         "failed to reduce context: pass {pass}"
     )?;
     metrics.update(&context);
@@ -175,8 +182,15 @@ pub fn reduce<'a>(
     let previous_context = context;
     let tree = slop::LexicalTree::new(&previous_context);
     let context = cu::check!(
-        run_lexical_reduction(pass, &compile_args, &current, &source, tree, 4,
-            80_000usize.saturating_sub(source_size)),
+        run_lexical_reduction(
+            pass,
+            &compile_args,
+            &current,
+            &source,
+            tree,
+            4,
+            80_000usize.saturating_sub(source_size)
+        ),
         "failed to reduce context: pass {pass}"
     )?;
     metrics.update(&context);
@@ -720,8 +734,7 @@ int Foo::get() { return x; }
         let (context, last_region) =
             process_include_stack(code, &["/sys/include".to_string()]).unwrap();
         assert_eq!(
-            last_region,
-            "\nint Foo::get() { return x; }\n",
+            last_region, "\nint Foo::get() { return x; }\n",
             "the last region does not include the system header or line markers"
         );
         assert!(context.contains("struct Foo { int x; };\n"));

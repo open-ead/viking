@@ -12,7 +12,7 @@ use crate::config::Config;
 use crate::fl;
 use crate::ui;
 
-use crate::cmd_decompme::{context_reducer, slop, Args};
+use crate::cmd_decompme::{Args, context_reducer, slop};
 
 /// Information after discovering and preprocessing the source
 #[derive(Default)]

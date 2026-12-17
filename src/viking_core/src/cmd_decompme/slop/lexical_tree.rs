@@ -55,8 +55,12 @@ impl Shift {
 }
 
 enum Node<'a> {
-    /// Text without any inner scopes
-    Text(&'a str),
+    /// Text without any inner scopes, and the indentation (in bytes) of the line
+    /// where the text starts in the input code.
+    ///
+    /// When the text spans multiple lines, the following lines are re-indented to the
+    /// formatted depth, keeping their indentation relative to the first line
+    Text(&'a str, usize),
     Children(Children<'a>),
 }
 
@@ -205,7 +209,7 @@ impl Children<'_> {
                 continue;
             }
             match &mut node.node {
-                Node::Text(text) => {
+                Node::Text(text, _) => {
                     panic!("span ({start}, {end}) partially covers text {text:?}");
                 }
                 Node::Children(children) => {
@@ -256,9 +260,33 @@ impl Writer<'_> {
         self.pending = Whitespace::None;
         self.started = true;
     }
-    fn write(&mut self, text: &str, depth: usize) {
+    /// Write a text, where `base_indent` is the indentation of the line
+    /// where the text starts in the input code (see [`Node::Text`])
+    fn write(&mut self, text: &str, base_indent: usize, depth: usize) {
         self.flush_ws(depth);
-        self.out.push_str(text);
+        // a raw string literal can span lines, its content must not be changed
+        if text.contains("R\"") {
+            self.out.push_str(text);
+            return;
+        }
+        let mut lines = text.split('\n');
+        if let Some(first) = lines.next() {
+            self.out.push_str(first);
+        }
+        for line in lines {
+            self.out.push('\n');
+            let content = line.trim_start_matches([' ', '\t']);
+            let content = content.trim_end_matches('\r');
+            if content.is_empty() {
+                continue;
+            }
+            let relative = (line.len() - line.trim_start_matches([' ', '\t']).len())
+                .saturating_sub(base_indent);
+            for _ in 0..self.indent * depth + relative {
+                self.out.push(' ');
+            }
+            self.out.push_str(content);
+        }
     }
     fn write_char(&mut self, c: char, depth: usize) {
         self.flush_ws(depth);
@@ -280,7 +308,9 @@ impl<'a> LexicalTree<'a> {
     ///   or `while` (in `do {} while (...);`). Similarly, the body of a control statement
     ///   without `{}` does not end the item if followed by `else` or `while` (after `do`)
     /// - An item contains text and `{}` groups. The text is kept as-is from the input,
-    ///   including `()` and `[]` (and anything inside them), which are never split
+    ///   including `()` and `[]` (and anything inside them), which are never split.
+    ///   If the text spans multiple lines (like `template <...>\nclass C`), the following
+    ///   lines are re-indented, keeping their indentation relative to the first line
     /// - Labels (`public:`, `case 1:`, `default:`, etc.) are items, formatted 1 level less
     ///   than the items around them
     /// - The body of a control statement without `{}` (like `if (x)\n    foo();`) is a
@@ -301,13 +331,18 @@ impl<'a> LexicalTree<'a> {
         )
     }
 
-    fn new_text(begin_ws: Whitespace, text: &'a str, end_ws: Whitespace) -> Self {
+    fn new_text(
+        begin_ws: Whitespace,
+        text: &'a str,
+        base_indent: usize,
+        end_ws: Whitespace,
+    ) -> Self {
         Self {
             size: text.len(),
             begin_ws,
             end_ws,
             shift: Shift::None,
-            node: Node::Text(text),
+            node: Node::Text(text, base_indent),
         }
     }
 
@@ -393,6 +428,13 @@ impl<'a> Parser<'a> {
         true
     }
 
+    /// Indentation (in bytes) of the line containing `pos`
+    fn line_indent(&self, pos: usize) -> usize {
+        let line_start = self.code[..pos].rfind('\n').map_or(0, |i| i + 1);
+        let line = &self.code[line_start..];
+        line.len() - line.trim_start_matches([' ', '\t']).len()
+    }
+
     /// The identifier/number right before `pos` (for example, `R` in `R"(...)"`)
     fn word_before(&self, pos: usize) -> &'a str {
         let bytes = self.code.as_bytes();
@@ -429,7 +471,8 @@ impl<'a> Parser<'a> {
                     self.skip_directive();
                     let text = self.code[start..self.pos].trim_end();
                     let (end_ws, _) = self.whitespace_at(start + text.len());
-                    nodes.push(LexicalTree::new_text(ws, text, end_ws));
+                    let base_indent = self.line_indent(start);
+                    nodes.push(LexicalTree::new_text(ws, text, base_indent, end_ws));
                 }
                 Some(_) => {
                     if let Some(mut item) = self.parse_item(ws, closing) {
@@ -607,7 +650,8 @@ impl<'a> Parser<'a> {
         let text = self.code[run_start..pos].trim_end();
         if !text.is_empty() {
             let (end_ws, _) = self.whitespace_at(run_start + text.len());
-            children.push(LexicalTree::new_text(run_ws, text, end_ws));
+            let base_indent = self.line_indent(run_start);
+            children.push(LexicalTree::new_text(run_ws, text, base_indent, end_ws));
         }
     }
 
@@ -645,7 +689,7 @@ impl<'a> Parser<'a> {
                 "while" => matches!(
                     children.first(),
                     Some(LexicalTree {
-                        node: Node::Text("do"),
+                        node: Node::Text("do", _),
                         ..
                     })
                 ),
@@ -781,7 +825,7 @@ impl LexicalTree<'_> {
         }
         let window = end - start;
         let found = match &self.node {
-            Node::Text(_) => (end == self.size).then_some((0, self.size)),
+            Node::Text(..) => (end == self.size).then_some((0, self.size)),
             Node::Children(children) => children.span(0, end, window),
         };
         found.unwrap_or((end, end))
@@ -838,12 +882,12 @@ impl LexicalTree<'_> {
         let depth = self.shift.apply(depth);
         w.add_ws(self.begin_ws);
         match &self.node {
-            Node::Text(text) => {
+            Node::Text(text, base_indent) => {
                 assert!(
                     !recurse,
                     "span is not on a subtree boundary: it partially covers text {text:?}"
                 );
-                w.write(text, depth);
+                w.write(text, *base_indent, depth);
             }
             Node::Children(children) => {
                 let mut offset = base;
@@ -891,7 +935,7 @@ impl LexicalTree<'_> {
             self.size
         );
         match &mut self.node {
-            Node::Text(text) => {
+            Node::Text(text, _) => {
                 assert!(
                     start == 0 && end == self.size,
                     "span ({start}, {end}) partially covers text {text:?}"
@@ -929,7 +973,6 @@ impl LexicalTree<'_> {
     /// - When 2 nodes are joined, only the higher of the first node's `end_ws`
     ///   and the second node's `begin_ws` is emitted, but both are counted
     ///
-    /// Text is written as-is, so the indentation inside multi-line text is not changed.
     pub fn len_upperbound(&self, indent: usize) -> usize {
         self.len_upperbound_at_depth(indent, 0)
     }
@@ -940,8 +983,9 @@ impl LexicalTree<'_> {
         let ws =
             self.begin_ws.len_upperbound(indent_bytes) + self.end_ws.len_upperbound(indent_bytes);
         match &self.node {
-            // text is written as-is
-            Node::Text(text) => ws + text.len(),
+            // the following lines in the text are re-indented, the relative
+            // indentation is not more than the indentation in the input
+            Node::Text(text, _) => ws + text.len() + text.matches('\n').count() * indent_bytes,
             Node::Children(children) => {
                 let inner_depth = if children.braced { depth + 1 } else { depth };
                 let inner = children
@@ -972,7 +1016,7 @@ mod tests {
             begin_ws,
             end_ws,
             shift: Shift::None,
-            node: Node::Text(s),
+            node: Node::Text(s, 0),
         }
     }
 
@@ -1231,7 +1275,7 @@ struct S {
 
     fn check_sizes(tree: &LexicalTree) {
         match &tree.node {
-            Node::Text(t) => {
+            Node::Text(t, _) => {
                 assert!(!t.is_empty());
                 assert_eq!(tree.size, t.len());
                 assert_eq!(
@@ -1614,5 +1658,51 @@ void f() {
         );
         // re-parsing the formatted code is stable
         assert_eq!(LexicalTree::new(expected).code(4), expected);
+    }
+    #[test]
+    fn test_parse_multiline_text() {
+        let code = "\
+namespace n {
+template <typename T>
+class C {
+public:
+    int x = foo(1,
+                2);
+    /* a
+     * b
+     */
+};
+  template <typename T>
+
+  struct D {};
+}
+";
+        let tree = LexicalTree::new(code);
+        check_sizes(&tree);
+        let expected = "\
+namespace n {
+    template <typename T>
+    class C {
+    public:
+        int x = foo(1,
+                    2);
+        /* a
+         * b
+         */
+    };
+    template <typename T>
+
+    struct D {};
+}
+";
+        assert_eq!(tree.code(4), expected);
+        assert!(tree.len_upperbound(4) >= expected.len());
+        assert_eq!(LexicalTree::new(expected).code(4), expected);
+        // raw string is not changed
+        let code = "namespace n {\nconst char* s = R\"(a\n  b)\";\n}\n";
+        assert_eq!(
+            LexicalTree::new(code).code(4),
+            "namespace n {\n    const char* s = R\"(a\n  b)\";\n}\n"
+        );
     }
 }

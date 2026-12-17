@@ -109,7 +109,8 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
         Claim: {}\n\
         Direct: {}",
         "scratch created successfully!".bold(),
-        urls.claim_url, urls.base_url
+        urls.claim_url,
+        urls.base_url
     );
 
     Ok(())
