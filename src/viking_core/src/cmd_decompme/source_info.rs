@@ -97,7 +97,6 @@ pub fn prepare_source_info(
         sysroot.as_deref(),
         &command,
         &system_include_dirs,
-        "",
         context,
         args.context_reduction_level(),
     )?;
@@ -113,7 +112,7 @@ pub fn prepare_source_info(
             // original address: {:#x} \n\
             \n",
         function_info.name(),
-        function_info.offset,
+        function_info.get_start(),
     );
 
     // note: we extract the function from source AFTER reducing the context
@@ -286,9 +285,9 @@ fn extract_function_from_source(
     let function_text = if namespace.is_empty() {
         function_text.to_string()
     } else {
-        // ensure indentation of 4
+        // ensure indentation
         let unindented_function_text = function_text.trim_start();
-        format!("namespace {namespace} {{\n    {unindented_function_text}\n}}")
+        format!("namespace {namespace} {{\n{unindented_function_text}\n}}")
     };
     expanded_source.replace_range(range_start..range_end, "");
     Ok(function_text)

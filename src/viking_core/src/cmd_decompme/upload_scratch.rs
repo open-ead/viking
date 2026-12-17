@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use colored::Colorize;
 use cu::pre::*;
 use reqwest::blocking::Client;
@@ -109,6 +111,8 @@ pub fn run_upload(
 
     ui::print_step("uploading...");
 
+    let start_time = Instant::now();
+
     let response = cu::check!(
         client
             .post(format!("{api_base}/api/scratch"))
@@ -129,6 +133,9 @@ pub fn run_upload(
             cu::rethrow!(e, "failed to upload function");
         }
     };
+
+    println!("upload took {:.02}s", start_time.elapsed().as_secs_f32());
+
     let ScratchResponse { slug, claim_token } = response;
 
     let base_url = format!("{api_base}/scratch/{slug}/");
