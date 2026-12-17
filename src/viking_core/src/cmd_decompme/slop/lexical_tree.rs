@@ -27,7 +27,31 @@ pub struct LexicalTree<'a> {
     /// Whitespace requirement at the end, read from the whitespace right
     /// after this node in the input code.
     end_ws: Whitespace,
+    /// Indentation shift of this node when formatting
+    shift: Shift,
     node: Node<'a>,
+}
+
+/// Indentation shift of a node, relative to the depth of `{}` it is in
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Shift {
+    #[default]
+    None,
+    /// One level less, for labels (`public:`, `case 1:`, `default:`), and a
+    /// `{}` block right after a label (like `case 1: { ... }`)
+    Label,
+    /// One level more for the node and its whole subtree, for the body of
+    /// a control statement without braces (like `if (x)\n    foo();`)
+    Body,
+}
+impl Shift {
+    const fn apply(self, depth: usize) -> usize {
+        match self {
+            Self::None => depth,
+            Self::Label => depth.saturating_sub(1),
+            Self::Body => depth + 1,
+        }
+    }
 }
 
 enum Node<'a> {
@@ -253,9 +277,14 @@ impl<'a> LexicalTree<'a> {
     ///   directives, and access labels (`public:`, etc.)
     /// - An item ends at `;`, or at the `}` that closes a `{}` in the item. The `}` does not
     ///   end the item if followed by `;` (included in the item), `,`, `else`, `catch`,
-    ///   or `while` (in `do {} while (...);`)
+    ///   or `while` (in `do {} while (...);`). Similarly, the body of a control statement
+    ///   without `{}` does not end the item if followed by `else` or `while` (after `do`)
     /// - An item contains text and `{}` groups. The text is kept as-is from the input,
     ///   including `()` and `[]` (and anything inside them), which are never split
+    /// - Labels (`public:`, `case 1:`, `default:`, etc.) are items, formatted 1 level less
+    ///   than the items around them
+    /// - The body of a control statement without `{}` (like `if (x)\n    foo();`) is a
+    ///   separate subtree in the item, formatted 1 level more than the head
     /// - Braces in string/char literals, comments, and preprocessor directives are ignored
     ///
     /// The input is expected to be balanced. A stray `}` is kept as text, and an unterminated `{`
@@ -277,6 +306,7 @@ impl<'a> LexicalTree<'a> {
             size: text.len(),
             begin_ws,
             end_ws,
+            shift: Shift::None,
             node: Node::Text(text),
         }
     }
@@ -293,6 +323,7 @@ impl<'a> LexicalTree<'a> {
             size: nodes.iter().map(|x| x.size).sum::<usize>() + braces,
             begin_ws,
             end_ws,
+            shift: Shift::None,
             node: Node::Children(Children {
                 nodes,
                 braced,
@@ -307,6 +338,17 @@ impl<'a> LexicalTree<'a> {
 struct Parser<'a> {
     code: &'a str,
     pos: usize,
+}
+
+/// Result of [`Parser::parse_braceless_body`]
+enum BracelessBody {
+    /// Not a body without braces, nothing is parsed
+    None,
+    /// The head and the body are parsed, and the item ends after the body
+    End,
+    /// The head and the body are parsed, and the item continues (with `else`
+    /// or `while`) at the current position, after the given whitespace
+    Continue(Whitespace),
 }
 
 impl<'a> Parser<'a> {
@@ -390,7 +432,14 @@ impl<'a> Parser<'a> {
                     nodes.push(LexicalTree::new_text(ws, text, end_ws));
                 }
                 Some(_) => {
-                    if let Some(item) = self.parse_item(ws, closing) {
+                    if let Some(mut item) = self.parse_item(ws, closing) {
+                        let after_label = nodes.last().is_some_and(|x| x.shift == Shift::Label);
+                        let is_block =
+                            matches!(&item.node, Node::Children(Children { braced: true, .. }));
+                        if after_label && is_block {
+                            // `case 1: {`, the block is at the same level as the label
+                            item.shift = Shift::Label;
+                        }
                         nodes.push(item);
                     }
                 }
@@ -406,16 +455,7 @@ impl<'a> Parser<'a> {
         let mut run_ws = begin_ws;
         // depth of `()` and `[]` (and any `{}` inside them)
         let mut depth = 0usize;
-
-        // push the current text run up to pos
-        let finish_run =
-            |parser: &Self, children: &mut Vec<LexicalTree<'a>>, run_start: usize, run_ws, pos| {
-                let text = parser.code[run_start..pos].trim_end();
-                if !text.is_empty() {
-                    let (end_ws, _) = parser.whitespace_at(run_start + text.len());
-                    children.push(LexicalTree::new_text(run_ws, text, end_ws));
-                }
-            };
+        let mut is_label = false;
 
         while let Some(c) = self.peek() {
             match c {
@@ -427,16 +467,15 @@ impl<'a> Parser<'a> {
                 b':' if depth == 0
                     && children.is_empty()
                     && self.peek_at(self.pos + 1) != Some(b':')
-                    && matches!(
-                        self.code[run_start..self.pos].trim(),
-                        "public" | "private" | "protected"
-                    ) =>
+                    && (self.pos == 0 || self.peek_at(self.pos - 1) != Some(b':'))
+                    && self.is_label_start(run_start) =>
                 {
                     self.pos += 1;
+                    is_label = true;
                     break;
                 }
                 b'{' if depth == 0 => {
-                    finish_run(self, &mut children, run_start, run_ws, self.pos);
+                    self.finish_run(&mut children, run_start, run_ws, self.pos);
                     // whitespace before `{`
                     let text = self.code[run_start..self.pos].trim_end();
                     let group_ws = if text.is_empty() {
@@ -456,31 +495,29 @@ impl<'a> Parser<'a> {
                     // the group is pushed, start a new run after it
                     run_start = self.pos;
                     // check if the item continues after the `}`
-                    let continues = match self.peek_at(after_ws) {
-                        Some(b';' | b',') => true,
-                        Some(c) if c.is_ascii_alphabetic() => {
-                            match self.word_at(after_ws) {
-                                "else" | "catch" => true,
-                                // `do {} while (...);`
-                                "while" => matches!(
-                                    children.first(),
-                                    Some(LexicalTree {
-                                        node: Node::Text("do"),
-                                        ..
-                                    })
-                                ),
-                                _ => false,
-                            }
-                        }
-                        _ => false,
-                    };
-                    if !continues {
+                    if !self.continues_at(after_ws, &children, true) {
                         break;
                     }
                     self.pos = after_ws;
                     run_start = after_ws;
                     run_ws = end_ws;
-                    continue;
+                }
+                b')' if depth == 1 => {
+                    depth = 0;
+                    self.pos += 1;
+                    if self.is_control_head(run_start) {
+                        match self.parse_braceless_body(&mut children, run_start, run_ws, closing) {
+                            BracelessBody::None => {}
+                            BracelessBody::End => {
+                                run_start = self.pos;
+                                break;
+                            }
+                            BracelessBody::Continue(ws) => {
+                                run_start = self.pos;
+                                run_ws = ws;
+                            }
+                        }
+                    }
                 }
                 b'(' | b'[' => {
                     depth += 1;
@@ -512,25 +549,141 @@ impl<'a> Parser<'a> {
                     };
                 }
                 b'#' if self.is_line_start(self.pos) => self.skip_directive(),
+                c if depth == 0
+                    && self.pos == run_start
+                    && (c.is_ascii_alphabetic() || c == b'_') =>
+                {
+                    let word = self.word_at(self.pos);
+                    self.pos += word.len();
+                    if !matches!(word, "else" | "do") {
+                        continue;
+                    }
+                    if word == "else" {
+                        let (_, next) = self.whitespace_at(self.pos);
+                        if self.word_at(next) == "if" {
+                            // `else if (...)`, the body is after the `()`
+                            continue;
+                        }
+                    }
+                    match self.parse_braceless_body(&mut children, run_start, run_ws, closing) {
+                        BracelessBody::None => {}
+                        BracelessBody::End => {
+                            run_start = self.pos;
+                            break;
+                        }
+                        BracelessBody::Continue(ws) => {
+                            run_start = self.pos;
+                            run_ws = ws;
+                        }
+                    }
+                }
                 _ => self.pos += 1,
             }
         }
-        finish_run(self, &mut children, run_start, run_ws, self.pos);
+        self.finish_run(&mut children, run_start, run_ws, self.pos);
 
-        match children.len() {
-            0 => None,
-            1 => children.pop(),
+        let mut item = match children.len() {
+            0 => return None,
+            1 => children.pop()?,
             _ => {
                 let end_ws = children.last().map(|x| x.end_ws).unwrap_or_default();
-                Some(LexicalTree::new_children(
-                    begin_ws,
-                    children,
-                    false,
-                    Whitespace::None,
-                    end_ws,
-                ))
+                LexicalTree::new_children(begin_ws, children, false, Whitespace::None, end_ws)
             }
+        };
+        if is_label {
+            item.shift = Shift::Label;
         }
+        Some(item)
+    }
+
+    /// Push the text run from `run_start` to `pos` (if not empty)
+    fn finish_run(
+        &self,
+        children: &mut Vec<LexicalTree<'a>>,
+        run_start: usize,
+        run_ws: Whitespace,
+        pos: usize,
+    ) {
+        let text = self.code[run_start..pos].trim_end();
+        if !text.is_empty() {
+            let (end_ws, _) = self.whitespace_at(run_start + text.len());
+            children.push(LexicalTree::new_text(run_ws, text, end_ws));
+        }
+    }
+
+    /// If the current run (from `run_start` to the current position, before the `:`)
+    /// is a label: `public`, `private`, `protected`, `default` or `case ...`
+    fn is_label_start(&self, run_start: usize) -> bool {
+        matches!(
+            self.code[run_start..self.pos].trim(),
+            "public" | "private" | "protected" | "default"
+        ) || self.word_at(run_start) == "case"
+    }
+
+    /// If the run starting at `run_start` is the head of a control statement
+    /// with a condition `(...)`: `if`, `else if`, `for`, `while` or `switch`
+    fn is_control_head(&self, run_start: usize) -> bool {
+        match self.word_at(run_start) {
+            "if" | "for" | "while" | "switch" => true,
+            "else" => {
+                let (_, next) = self.whitespace_at(run_start + 4);
+                self.word_at(next) == "if"
+            }
+            _ => false,
+        }
+    }
+
+    /// If the item continues at `pos` (after the whitespace following a `}`, if
+    /// `after_brace`, or else following the body of a control statement without braces)
+    fn continues_at(&self, pos: usize, children: &[LexicalTree<'a>], after_brace: bool) -> bool {
+        match self.peek_at(pos) {
+            Some(b';' | b',') => after_brace,
+            Some(c) if c.is_ascii_alphabetic() => match self.word_at(pos) {
+                "else" => true,
+                "catch" => after_brace,
+                // `do {} while (...);`
+                "while" => matches!(
+                    children.first(),
+                    Some(LexicalTree {
+                        node: Node::Text("do"),
+                        ..
+                    })
+                ),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Called right after the head of a control statement (the current run, from
+    /// `run_start` to the current position). If the body is not in `{}`, push the head
+    /// and the body (shifted by 1 level) to `children`.
+    fn parse_braceless_body(
+        &mut self,
+        children: &mut Vec<LexicalTree<'a>>,
+        run_start: usize,
+        run_ws: Whitespace,
+        closing: bool,
+    ) -> BracelessBody {
+        let (body_ws, body_start) = self.whitespace_at(self.pos);
+        match self.peek_at(body_start) {
+            None | Some(b'{' | b';' | b'}') => return BracelessBody::None,
+            _ => {}
+        }
+        self.finish_run(children, run_start, run_ws, self.pos);
+        self.pos = body_start;
+        let Some(mut body) = self.parse_item(body_ws, closing) else {
+            return BracelessBody::End;
+        };
+        body.shift = Shift::Body;
+        let end_ws = body.end_ws;
+        children.push(body);
+        let (_, after_ws) = self.whitespace_at(self.pos);
+        if !self.continues_at(after_ws, children, false) {
+            return BracelessBody::End;
+        }
+        self.pos = after_ws;
+        BracelessBody::Continue(end_ws)
     }
 
     /// Skip a preprocessor directive, including lines continued with `\`.
@@ -682,6 +835,7 @@ impl LexicalTree<'_> {
             // nothing to write, and the whitespace should not apply
             return;
         }
+        let depth = self.shift.apply(depth);
         w.add_ws(self.begin_ws);
         match &self.node {
             Node::Text(text) => {
@@ -781,6 +935,7 @@ impl LexicalTree<'_> {
     }
 
     fn len_upperbound_at_depth(&self, indent: usize, depth: usize) -> usize {
+        let depth = self.shift.apply(depth);
         let indent_bytes = indent * depth;
         let ws =
             self.begin_ws.len_upperbound(indent_bytes) + self.end_ws.len_upperbound(indent_bytes);
@@ -816,6 +971,7 @@ mod tests {
             size: s.len(),
             begin_ws,
             end_ws,
+            shift: Shift::None,
             node: Node::Text(s),
         }
     }
@@ -829,6 +985,7 @@ mod tests {
             size: nodes.iter().map(|x| x.size).sum(),
             begin_ws,
             end_ws,
+            shift: Shift::None,
             node: Node::Children(Children {
                 nodes,
                 braced: false,
@@ -847,6 +1004,7 @@ mod tests {
             size: nodes.iter().map(|x| x.size).sum::<usize>() + 2,
             begin_ws,
             end_ws,
+            shift: Shift::None,
             node: Node::Children(Children {
                 nodes,
                 braced: true,
@@ -1255,6 +1413,17 @@ public:
 enum E { A, B };
 }
 int g(int a) { return a + 1; }
+int h(int a) {
+switch (a) {
+case 1:
+    if (a)
+        return 1;
+    else
+        for (;;)
+            a++;
+default: { return 0; }
+}
+}
 ";
         let tree = LexicalTree::new(code);
         check_sizes(&tree);
@@ -1264,15 +1433,27 @@ int g(int a) { return a + 1; }
 #include <foo.h>
 namespace n {
     struct S {
-        public:
+    public:
         int x;
         void f(int y) { if (y) { return; } else { x = 1; } }
     };
     enum E { A, B };
 }
 int g(int a) { return a + 1; }
+int h(int a) {
+    switch (a) {
+    case 1:
+        if (a)
+            return 1;
+        else
+            for (;;)
+                a++;
+    default: { return 0; }
+    }
+}
 "
         );
+        assert!(tree.len_upperbound(4) >= tree.code(4).len());
         for window in [1, 2, 5, 10, 30, 100, 1000] {
             let mut end = tree.len();
             loop {
@@ -1295,5 +1476,143 @@ int g(int a) { return a + 1; }
             }
             assert_eq!(end, 0);
         }
+    }
+    #[test]
+    fn test_parse_case_labels() {
+        let code = "\
+void f(int x) {
+  switch (x) {
+      case 1:
+  a();
+          break;
+  case A::B: b(); break;
+  case ':':
+  case 2: {
+  c();
+  }
+  default:
+  d();
+  }
+}
+struct S { S() = default; };
+";
+        let tree = LexicalTree::new(code);
+        check_sizes(&tree);
+        assert_eq!(
+            children_code(&tree, &[0, 1, 0, 1]),
+            vec![
+                "case 1:\n",
+                "a();\n",
+                "break;\n",
+                "case A::B:",
+                "b();",
+                "break;\n",
+                "case ':':\n",
+                "case 2:",
+                "{\nc();\n}\n",
+                "default:\n",
+                "d();\n",
+            ]
+        );
+        let expected = "\
+void f(int x) {
+    switch (x) {
+    case 1:
+        a();
+        break;
+    case A::B: b(); break;
+    case ':':
+    case 2: {
+        c();
+    }
+    default:
+        d();
+    }
+}
+struct S { S() = default; };
+";
+        assert_eq!(tree.code(4), expected);
+        assert!(tree.len_upperbound(4) >= expected.len());
+        // re-parsing the formatted code is stable
+        assert_eq!(LexicalTree::new(expected).code(4), expected);
+    }
+
+    #[test]
+    fn test_parse_braceless() {
+        let code = "\
+void f() {
+if (a)
+b();
+else if (c)
+  d();
+     else
+e();
+for (int i = 0; i < 3; i++)
+if (i)
+while (x)
+y();
+do
+z();
+while (w);
+while (x);
+if (x) return;
+if (a)
+if (b)
+c();
+else
+d();
+if (x) { a(); } else
+b();
+}
+";
+        let tree = LexicalTree::new(code);
+        check_sizes(&tree);
+        let expected = "\
+void f() {
+    if (a)
+        b();
+    else if (c)
+        d();
+    else
+        e();
+    for (int i = 0; i < 3; i++)
+        if (i)
+            while (x)
+                y();
+    do
+        z();
+    while (w);
+    while (x);
+    if (x) return;
+    if (a)
+        if (b)
+            c();
+        else
+            d();
+    if (x) { a(); } else
+        b();
+}
+";
+        assert_eq!(tree.code(4), expected);
+        assert!(tree.len_upperbound(4) >= expected.len());
+        let unindented = expected
+            .lines()
+            .map(|x| format!("{}\n", x.trim_start()))
+            .collect::<String>();
+        assert_eq!(tree.code(0), unindented);
+        assert_eq!(
+            children_code(&tree, &[0, 1]),
+            vec![
+                "if (a)\nb();\nelse if (c)\nd();\nelse\ne();\n",
+                "for (int i = 0; i < 3; i++)\nif (i)\nwhile (x)\ny();\n",
+                "do\nz();\nwhile (w);\n",
+                "while (x);\n",
+                "if (x) return;\n",
+                "if (a)\nif (b)\nc();\nelse\nd();\n",
+                "if (x) { a(); } else\nb();\n",
+            ]
+        );
+        // re-parsing the formatted code is stable
+        assert_eq!(LexicalTree::new(expected).code(4), expected);
     }
 }

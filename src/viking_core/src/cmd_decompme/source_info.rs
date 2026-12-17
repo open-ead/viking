@@ -12,9 +12,7 @@ use crate::config::Config;
 use crate::fl;
 use crate::ui;
 
-use crate::cmd_decompme::context_reducer;
-use crate::cmd_decompme::slop;
-use crate::cmd_decompme::{Args, ContextReductionLevel};
+use crate::cmd_decompme::{context_reducer, slop, Args};
 
 /// Information after discovering and preprocessing the source
 #[derive(Default)]
@@ -126,11 +124,6 @@ pub fn prepare_source_info(
     // - It's faster when the context is smaller
     // - Clang sometimes segfaults or segtraps for no reason (???) when the context
     //   is not reduced.
-    if args.context_reduction_level() == ContextReductionLevel::NoReduction {
-        ui::warn!(
-            "-R0 is specified; if libclang crashes, consider trying with context reduction enabled."
-        )
-    }
     if args.no_find_function {
         ui::print_warning(
             "--no-find-function is specified, not automatically moving function to \"Source code\" tab!",
@@ -155,6 +148,8 @@ pub fn prepare_source_info(
             }
         }
     }
+
+    context = slop::wrap_no_unused(&context);
 
     Ok(PreprocessedSource {
         source: output_source,
@@ -291,7 +286,9 @@ fn extract_function_from_source(
     let function_text = if namespace.is_empty() {
         function_text.to_string()
     } else {
-        format!("namespace {namespace} {{\n{function_text}\n}}")
+        // ensure indentation of 4
+        let unindented_function_text = function_text.trim_start();
+        format!("namespace {namespace} {{\n    {unindented_function_text}\n}}")
     };
     expanded_source.replace_range(range_start..range_end, "");
     Ok(function_text)

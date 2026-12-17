@@ -519,6 +519,8 @@ fn run_compiler(
     command.args(&compile_args.compiler_flags);
     // turn off color so warnings below aren't missed
     command.arg("-fdiagnostics-color=never");
+    // allow removal of code that introduce unused-* warnings
+    command.arg("-Wno-unused");
     command.arg("-c");
     command.arg("-o");
     command.arg(temp_object_file.path());
