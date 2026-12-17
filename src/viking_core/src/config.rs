@@ -130,7 +130,7 @@ fn load_config_at_impl(path: &Path) -> cu::Result<Config> {
 }
 
 /// Structure of the TOML config file
-#[derive(Debug, Default, Deserialize, Clone, Display)]
+#[derive(Debug, Default, Deserialize, Clone, Display, PartialEq, Eq, Hash)]
 #[display("{:#?}", self)]
 #[pyclass(from_py_object, str, module = "viking._core")]
 pub struct Config {
@@ -148,7 +148,7 @@ pub struct Config {
 }
 
 /// Configuration for general project information
-#[derive(Debug, Default, Deserialize, Clone, Display)]
+#[derive(Debug, Default, Deserialize, Clone, Display, PartialEq, Eq, Hash)]
 #[display("{:#?}", self)]
 #[pyclass(from_py_object, str, module = "viking._core")]
 pub struct ConfigRepo {
@@ -381,7 +381,7 @@ impl ConfigRepo {
 }
 
 /// Configuration for checking mismatches
-#[derive(Debug, Default, Deserialize, Clone, Display)]
+#[derive(Debug, Default, Deserialize, Clone, Display, PartialEq, Eq, Hash)]
 #[display("{:#?}", self)]
 #[pyclass(from_py_object, str, module = "viking._core")]
 pub struct ConfigCheckMismatch {
@@ -423,7 +423,7 @@ impl ConfigCheckMismatch {
 }
 
 /// Options for calling `asm-differ`
-#[derive(Debug, Default, Deserialize, Clone, Display)]
+#[derive(Debug, Default, Deserialize, Clone, Display, PartialEq, Eq, Hash)]
 #[display("{:#?}", self)]
 #[pyclass(from_py_object, str, module = "viking._core")]
 pub struct ConfigCheckMismatchAsmDiffer {
@@ -433,7 +433,7 @@ pub struct ConfigCheckMismatchAsmDiffer {
 }
 
 /// Configuration for creating decomp.me snippets
-#[derive(Debug, Deserialize, Clone, Display)]
+#[derive(Debug, Deserialize, Clone, Display, PartialEq, Eq, Hash)]
 #[display("{:#?}", self)]
 #[pyclass(from_py_object, str, module = "viking._core")]
 pub struct ConfigDecompMe {
@@ -454,7 +454,7 @@ impl ConfigDecompMe {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, Display)]
+#[derive(Debug, Deserialize, Clone, Display, PartialEq, Eq, Hash)]
 #[display("{:#?}", self)]
 #[pyclass(from_py_object, str, module = "viking._core")]
 #[serde(untagged, deny_unknown_fields)]

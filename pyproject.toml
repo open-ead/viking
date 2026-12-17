@@ -54,6 +54,6 @@ dev = [
     "basedpyright>=1.40.2",
     "maturin[patchelf]>=1.16.0",
     "pdoc>=16.0.0,<17",  # our pdoc script patches private APIs, so require 16
-    "ruff>=0.17.0",
+    "ruff>=0.17.7",
     "tomli>=2.5.0",
 ]

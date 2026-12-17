@@ -18,7 +18,7 @@ use crate::python;
 use crate::ui;
 
 /// List of all [`Info`]s
-#[derive(Clone, Default, Constructor, Into, Debug, Deref, DerefMut, PartialEq, Eq)]
+#[derive(Clone, Default, Constructor, Into, Debug, Deref, DerefMut, PartialEq, Eq, Hash)]
 #[repr(transparent)]
 pub struct InfoList(Vec<Info>);
 impl InfoList {
@@ -128,7 +128,7 @@ impl InfoList {
     feature = "python",
     doc = "Clone-on-write handle to the underlying function info (on the Rust side)"
 )]
-#[derive(Default, Deserialize, Clone, Debug, Display, PartialEq, Eq)]
+#[derive(Default, Deserialize, Clone, Debug, Display, PartialEq, Eq, Hash)]
 #[display("{:#?}", self.0)]
 #[pyclass(from_py_object, str)]
 #[serde(transparent)]
@@ -159,7 +159,7 @@ impl Info {
 }
 
 /// Information about an address
-#[derive(Default, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Default, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct InfoData {
     /// The address as offset from the base address defined in the config
     pub offset: u32,
@@ -297,7 +297,7 @@ impl Info {
 ///
 /// A function might have multiple name when the compiler merges
 /// the C1/C2 constructors or D1/D2 destructors
-#[derive(Clone, Debug, PartialEq, Eq, Display)]
+#[derive(Clone, Debug, PartialEq, Eq, Display, Hash)]
 #[display("{:?}", self.0)]
 #[repr(transparent)]
 pub struct AddressLabel(Vec<String>);

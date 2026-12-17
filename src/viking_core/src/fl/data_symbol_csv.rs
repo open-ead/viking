@@ -48,13 +48,14 @@ pub fn load_data_symbols_at(
 }
 
 /// Keeps track of known data symbols so that data loads can be validated.
-#[derive(Default)]
+#[derive(Default, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DataSymbolMap {
     /// Symbols. Must be sorted by address.
     symbols: Vec<DataSymbol>,
 }
 
 /// A data symbol entry in [`DataSymbolMap`]
+#[derive(Default, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DataSymbol {
     /// Address of the symbol in the original executable.
     pub addr: u64,

@@ -50,7 +50,7 @@ fn write_file_list_yml_at_imp(path: &Path, file_list_data: &[(String, Object)]) 
 }
 
 /// The YAML File List structure
-#[derive(Debug, Clone, Deref, PartialEq, Eq)]
+#[derive(Debug, Clone, Deref, PartialEq, Eq, Hash)]
 #[pyclass(from_py_object)]
 pub struct FileList {
     #[deref]
@@ -376,7 +376,7 @@ impl FileList {
 }
 
 /// One object entry in a YAML file list
-#[derive(Deserialize, Clone, Debug, Display, PartialEq, Eq)]
+#[derive(Deserialize, Clone, Debug, Display, PartialEq, Eq, Hash)]
 #[display("<Object @ offset=0x{:08x}>", self.offset())]
 #[pyclass(from_py_object, str)]
 pub struct Object {
