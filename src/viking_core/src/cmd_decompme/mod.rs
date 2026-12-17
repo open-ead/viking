@@ -16,4 +16,6 @@ mod slop {
     pub use load_compdb_fast::*;
     mod lexical_tree;
     pub use lexical_tree::*;
+    mod wrap_no_unused;
+    pub use wrap_no_unused::*;
 }

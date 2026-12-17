@@ -25,7 +25,6 @@ pub fn reduce<'a>(
     sysroot: Option<&str>,
     compiler_flags: &[String],
     system_include_paths: &[String],
-    source: &str,
     context: String,
     level: ContextReductionLevel,
 ) -> cu::Result<String> {
@@ -37,8 +36,8 @@ pub fn reduce<'a>(
     let mut metrics = Metrics::new(&context);
     let mut known_good_context = context.clone();
 
-    let pass = "uninclude system headers";
-    let context = uninclude_includes(&context, system_include_paths);
+    let pass = "process preprocessed includes";
+    let (context, source) = process_include_stack(&context, system_include_paths)?;
     metrics.update(&context);
     metrics.print(pass);
 
@@ -54,10 +53,16 @@ pub fn reduce<'a>(
     metrics.update(&context);
     metrics.print(pass);
 
+    fn combine_context_and_source(mut c: String, s: &str) -> String {
+        c.push('\n');
+        c.push_str(s);
+        c
+    }
+
     if args.export_current.is_none() {
         // skip the compilation below, which takes a few seconds
         if level <= ContextReductionLevel::Fast {
-            return Ok(context);
+            return Ok(combine_context_and_source(context, &source));
         }
     }
 
@@ -75,7 +80,7 @@ pub fn reduce<'a>(
         compiler_flags: compiler_flags.to_vec(),
     };
     let current = cu::check!(
-        run_compiler(&compile_args, source, &context, true),
+        run_compiler(&compile_args, &source, &context, true),
         "failed to compile context"
     )?;
     let current = cu::check!(current, "failed to get current disassembly")?;
@@ -86,7 +91,7 @@ pub fn reduce<'a>(
     }
 
     if level <= ContextReductionLevel::Fast {
-        return Ok(context);
+        return Ok(combine_context_and_source(context, &source));
     }
 
     ui::print_step("reducing context...");
@@ -96,7 +101,7 @@ pub fn reduce<'a>(
             let next = cu::check!(
                 run_compiler(
                     &compile_args,
-                    source,
+                    &source,
                     &$context,
                     true
                 ),
@@ -124,6 +129,9 @@ pub fn reduce<'a>(
     // note: the target size assumes no indentation, so the
     // final size will be ~10% larger
 
+    // compute the source size so we lower the context target size accordingly
+    let source_size = source.len();
+
     let pass = "large-window reduction";
     let previous_context = context;
     let tree = slop::LexicalTree::new(&previous_context);
@@ -132,10 +140,10 @@ pub fn reduce<'a>(
             pass,
             &compile_args,
             &current,
-            source,
+            &source,
             tree,
             1,
-            1_800_000, // ~ 1.8MB
+            2_000_000usize.saturating_sub(source_size), // ~ 2.0MB
         ),
         "failed to reduce context: pass {pass}"
     )?;
@@ -144,14 +152,22 @@ pub fn reduce<'a>(
     check_disassemly!(pass, known_good_context, context);
 
     if level <= ContextReductionLevel::LargeWindow {
-        return Ok(context);
+        return Ok(combine_context_and_source(context, &source));
     }
 
     let pass = "small-window reduction";
     let previous_context = context;
     let tree = slop::LexicalTree::new(&previous_context);
     let context = cu::check!(
-        run_lexical_reduction(pass, &compile_args, &current, source, tree, 2, 1_200_000,),
+        run_lexical_reduction(
+            pass,
+            &compile_args,
+            &current,
+            &source,
+            tree,
+            2,
+            1_200_000usize.saturating_sub(source_size)
+        ),
         "failed to reduce context: pass {pass}"
     )?;
     metrics.update(&context);
@@ -159,21 +175,29 @@ pub fn reduce<'a>(
     check_disassemly!(pass, known_good_context, context);
 
     if level <= ContextReductionLevel::SmallWindow {
-        return Ok(context);
+        return Ok(combine_context_and_source(context, &source));
     }
 
     let pass = "max reduction";
     let previous_context = context;
     let tree = slop::LexicalTree::new(&previous_context);
     let context = cu::check!(
-        run_lexical_reduction(pass, &compile_args, &current, source, tree, 4, 80_000,),
+        run_lexical_reduction(
+            pass,
+            &compile_args,
+            &current,
+            &source,
+            tree,
+            4,
+            80_000usize.saturating_sub(source_size)
+        ),
         "failed to reduce context: pass {pass}"
     )?;
     metrics.update(&context);
     metrics.print(pass);
     check_disassemly!(pass, known_good_context, context);
 
-    Ok(context)
+    Ok(combine_context_and_source(context, &source))
 }
 
 struct Metrics {
@@ -223,9 +247,17 @@ impl Metrics {
     }
 }
 
-/// Uninclude includes that are from one of the include_paths.
-/// This must be processed before the preprocessor metadata lines (lines that start with #)
-fn uninclude_includes(code: &str, include_paths: &[String]) -> String {
+/// Use the include metadata in the preprocessor output (i.e. lines that start with '# ')
+/// to optimize includes:
+///
+/// - Uninclude includes that are from one of the include_paths.
+/// - Split the last region of code that is not in any includes, which is likely
+///   going to contain the function in question. This section can then be skipped
+///   while optimizing the rest.
+///
+/// Returns (processed_context, last_region)
+#[cu::context("error walking the include stack of the preprocessor output")]
+fn process_include_stack(code: &str, uninclude_paths: &[String]) -> cu::Result<(String, String)> {
     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/tools/decompme.rs#L201
     let mut result = String::with_capacity(code.len());
 
@@ -235,6 +267,8 @@ fn uninclude_includes(code: &str, include_paths: &[String]) -> String {
         is_system_header: bool,
     }
     let mut include_stack: Vec<Include> = Vec::new();
+    // start of the last region in result that is not in any includes
+    let mut last_region_start = 0;
 
     let is_including_system_header = |include_stack: &Vec<Include>| {
         if let Some(include) = include_stack.last() {
@@ -263,10 +297,11 @@ fn uninclude_includes(code: &str, include_paths: &[String]) -> String {
                     });
 
                     if is_system_header && !was_including_system_header {
-                        for path in include_paths {
+                        for path in uninclude_paths {
                             if let Some(relative_include) = file.strip_prefix(path) {
                                 result
                                     .push_str(&format!("#include <{}>\n", &relative_include[1..]));
+                                last_region_start = result.len();
                                 break;
                             }
                         }
@@ -274,10 +309,10 @@ fn uninclude_includes(code: &str, include_paths: &[String]) -> String {
                 } else if flags.contains(&"2") {
                     // End of an included file.
                     let popped = include_stack.pop();
-                    assert!(popped.is_some(), "cannot pop empty include stack");
+                    cu::ensure!(popped.is_some(), "cannot pop empty include stack")?;
 
                     if let Some(current_include) = include_stack.last() {
-                        assert_eq!(current_include.file, file);
+                        cu::ensure!(current_include.file == file)?;
                     }
 
                     // Skip the '# ... 2' line as the corresponding '# ... 1' was not emitted.
@@ -295,9 +330,24 @@ fn uninclude_includes(code: &str, include_paths: &[String]) -> String {
 
         result.push_str(line);
         result.push('\n');
+        if !include_stack.is_empty() {
+            last_region_start = result.len();
+        }
     }
 
-    result
+    // the line markers (for example, `# 12 "foo.cpp" 2` when returning from an include) are
+    // removed here since the last region is not processed by the other passes
+    let last_region = result
+        .split_off(last_region_start)
+        .lines()
+        .filter(|line| !line.starts_with("# "))
+        .fold(String::new(), |mut out, line| {
+            out.push_str(line);
+            out.push('\n');
+            out
+        });
+
+    Ok((result, last_region))
 }
 
 fn remove_useless_lines(context: &str) -> String {
@@ -519,6 +569,8 @@ fn run_compiler(
     command.args(&compile_args.compiler_flags);
     // turn off color so warnings below aren't missed
     command.arg("-fdiagnostics-color=never");
+    // allow removal of code that introduce unused-* warnings
+    command.arg("-Wno-unused");
     command.arg("-c");
     command.arg("-o");
     command.arg(temp_object_file.path());
@@ -614,6 +666,7 @@ fn run_compiler(
                 compile_args.function_label
             ))
             .args([
+                "--no-debuginfod",
                 "--no-show-raw-insn",
                 "--no-leading-addr",
                 // since the object is not a complete linked object, show
@@ -648,4 +701,55 @@ fn run_compiler(
         disassembly,
         num_warnings,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_process_include_stack() {
+        let code = r#"# 1 "src/Foo.cpp"
+# 1 "<built-in>" 1
+# 1 "<built-in>" 3
+# 400 "<built-in>" 3
+# 1 "<command line>" 1
+# 1 "<built-in>" 2
+# 1 "src/Foo.cpp" 2
+# 1 "include/Foo.h" 1
+struct Foo { int x; };
+# 1 "/sys/include/stdint.h" 1 3
+typedef int int32_t;
+# 2 "include/Foo.h" 2
+int foo_h();
+# 2 "src/Foo.cpp" 2
+int a;
+# 1 "/sys/include/string.h" 1 3
+void* memcpy();
+# 3 "src/Foo.cpp" 2
+
+# 10 "src/Foo.cpp"
+int Foo::get() { return x; }
+"#;
+        let (context, last_region) =
+            process_include_stack(code, &["/sys/include".to_string()]).unwrap();
+        assert_eq!(
+            last_region, "\nint Foo::get() { return x; }\n",
+            "the last region does not include the system header or line markers"
+        );
+        assert!(context.contains("struct Foo { int x; };\n"));
+        assert!(context.contains("#include <stdint.h>\n"));
+        assert!(context.contains("int a;\n#include <string.h>\n"));
+        assert!(!context.contains("int32_t"));
+        assert!(!context.contains("memcpy"));
+        assert!(!context.contains("Foo::get"));
+    }
+
+    #[test]
+    fn test_process_include_stack_no_includes() {
+        let code = "# 1 \"a.cpp\"\n# 1 \"<built-in>\" 1\n# 1 \"a.cpp\" 2\nint a;\n";
+        let (context, last_region) = process_include_stack(code, &[]).unwrap();
+        assert_eq!(context, "# 1 \"a.cpp\"\n# 1 \"<built-in>\" 1\n");
+        assert_eq!(last_region, "int a;\n");
+    }
 }

@@ -105,10 +105,12 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
     let urls = upload_scratch::run_upload(decomp_me_config, &args, source)?;
 
     println!(
-        "scratch created successfully!\n\n\
+        "{}\n\n\
         Claim: {}\n\
         Direct: {}",
-        urls.claim_url, urls.base_url
+        "scratch created successfully!".bold(),
+        urls.claim_url,
+        urls.base_url
     );
 
     Ok(())
