@@ -124,15 +124,10 @@ class ConfigRepo:
         """Get the path to the versionless build.ninja build file"""
     def build_ninja_with_version(self, /, version: str | None) -> Path:
         """Get the path to the optionally-versioned build.ninja build file"""
-    @property
     def build_path(self, /) -> Path:
-        """Path to the build directory
-        Relative in the config file to `root_path` and absolute at runtime.
-
-        The build directory can be versioned:
-        - `<root>/build/*` - build files for the blank version
-        - `<root>/build/<version>/*` - build files for `<version>`
-        """
+        """Get the versionless build directory"""
+    def build_path_with_version(self, /, version: str | None) -> Path:
+        """Get the optionally-versioned build directory"""
     @property
     def build_target(self, /) -> str:
         """Name of the decomp elf inside the build or versioned build directory.
@@ -142,15 +137,10 @@ class ConfigRepo:
         """Get the path to the versionless compilation database JSON file"""
     def compilation_database_with_version(self, /, version: str | None) -> Path:
         """Get the path to the optionally-versioned compilation database JSON file"""
-    @property
     def data_path(self, /) -> Path:
-        """Path to the data directory.
-        Relative in the config file to `root_path` and absolute at runtime.
-
-        The data directory can be versioned:
-        - `<root>/data/*` - data files for the blank version
-        - `<root>/data/<version>/*` - data files for `<version>`
-        """
+        """Get the versionless data directory"""
+    def data_path_with_version(self, /, version: str | None) -> Path:
+        """Get the optionally-versioned data directory"""
     def data_symbols(self, /) -> list[Path]:
         """Get the paths to the versionless data symbol list files."""
     def data_symbols_with_version(self, /, version: str | None) -> list[Path]:
