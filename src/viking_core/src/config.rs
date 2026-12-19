@@ -190,7 +190,11 @@ pub struct ConfigRepo {
     /// Names of data symbol CSVs inside the data or versioned data directory.
     ///
     /// A project may have more than 1 data symbol file. Each data symbol file
-    /// should be a CSV with 2 columns: Address and Name (in this order without a header)
+    /// should be a CSV with 2 or 3 columns:
+    /// - Address and Name (in this order), or
+    /// - Address, Size, and Name (in this order)
+    ///
+    /// Header is optional
     data_symbols: Vec<PathBuf>,
 
     /// Name of the file or function listing inside the data or versioned data directory.

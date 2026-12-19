@@ -177,7 +177,7 @@ impl<'a, 'orig_elf, 'decomp_elf> FunctionChecker<'a, 'orig_elf, 'decomp_elf> {
                                 let decomp_addr = state.gprs2[&reg.1] + imm.1 as u64;
 
                                 if let Some(mismatch_cause) =
-                                    self.check_data_symbol(orig_addr, decomp_addr)
+                                    self.check_data_symbol(orig_addr as u32, decomp_addr as u32)
                                 {
                                     return make_mismatch(&i1, &i2, mismatch_cause);
                                 }
@@ -339,37 +339,6 @@ impl<'a, 'orig_elf, 'decomp_elf> FunctionChecker<'a, 'orig_elf, 'decomp_elf> {
     }
 
     /// Returns None on success and a MismatchCause on failure.
-    fn check_data_symbol_ex(
-        &self,
-        orig_addr: u64,
-        decomp_addr: u64,
-        symbol: &fl::DataSymbol,
-    ) -> Option<MismatchCause> {
-        let decomp_symbol = self.decomp_symtab.get(symbol.name.as_str())?;
-        let expected = decomp_symbol.st_value;
-
-        if decomp_addr == expected {
-            None
-        } else {
-            let actual_symbol_name = self.translate_decomp_addr_to_name(decomp_addr);
-
-            Some(MismatchCause::DataReference(ReferenceDiff {
-                referenced_symbol: orig_addr,
-                expected_ref_in_decomp: Some(expected),
-                actual_ref_in_decomp: decomp_addr,
-                expected_symbol_name: symbol.name.to_string(),
-                actual_symbol_name: actual_symbol_name.unwrap_or("unknown").to_string(),
-            }))
-        }
-    }
-
-    /// Returns None on success and a MismatchCause on failure.
-    fn check_data_symbol(&self, orig_addr: u64, decomp_addr: u64) -> Option<MismatchCause> {
-        let symbol = self.known_data_symbols.get(orig_addr)?;
-        self.check_data_symbol_ex(orig_addr, decomp_addr, symbol)
-    }
-
-    /// Returns None on success and a MismatchCause on failure.
     /// Unlike check_data_symbol, this function takes the addresses of *pointers to* possible data symbols,
     /// not the symbols themselves.
     fn check_data_symbol_ptr(
@@ -389,9 +358,43 @@ impl<'a, 'orig_elf, 'decomp_elf> FunctionChecker<'a, 'orig_elf, 'decomp_elf> {
                 .ok()?,
         );
 
-        let data_symbol = self.known_data_symbols.get(orig_addr)?;
         let decomp_addr = *self.decomp_glob_data_table.get(&decomp_addr_ptr)?;
-        self.check_data_symbol_ex(orig_addr, decomp_addr, data_symbol)
+        self.check_data_symbol(orig_addr as u32, decomp_addr as u32)
+    }
+
+    /// Check if access to a data symbol matches in origianl and decomp.
+    /// The addresses passed in should NOT contain the address base.
+    ///
+    /// Returns None on success and a MismatchCause on failure.
+    fn check_data_symbol(
+        &self,
+        original_access_addr: u32,
+        decomp_actual_access_addr: u32,
+    ) -> Option<MismatchCause> {
+        // find the data symbol corresponding to the access, return None
+        // if the access is not a listed data symbol
+        let (data_symbol, internal_offset) = self
+            .known_data_symbols
+            .get_by_offset(original_access_addr)?;
+        // find the data symbol in the decomp ELF, return None
+        // if the data symbol isn't defined at all
+        let decomp_expected_symbol = self.decomp_symtab.get(data_symbol.name.as_str())?;
+        let decomp_expected_access_addr = decomp_expected_symbol.st_value as u32 + internal_offset;
+
+        if decomp_actual_access_addr == decomp_expected_access_addr {
+            None
+        } else {
+            let actual_symbol_name =
+                self.translate_decomp_addr_to_name(decomp_expected_symbol.st_value);
+
+            Some(MismatchCause::DataReference(ReferenceDiff {
+                referenced_symbol: data_symbol.get_start(),
+                expected_ref_in_decomp: Some(decomp_expected_access_addr as u64),
+                actual_ref_in_decomp: decomp_actual_access_addr as u64,
+                expected_symbol_name: data_symbol.name.to_string(),
+                actual_symbol_name: actual_symbol_name.unwrap_or("unknown").to_string(),
+            }))
+        }
     }
 
     #[cold]
