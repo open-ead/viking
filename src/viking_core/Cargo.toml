@@ -16,12 +16,12 @@ mimalloc = { version = "0.1.52", optional = true }
 
 # -- core deps (always pulled in) --
 colored = "3.1.1"
-cpp_demangle = "0.4.0"
-crossterm = "0.27.0"
+cpp_demangle = "0.6.0"
+crossterm = "0.29.0"
 csv = "1.1.0"
 cu = { package = "pistonite-cu", version = "0.9.10", features = ["fs", "yaml", "toml", "json", "derive", "parse-impl"] }
 env_logger = "0.11.11"
-inquire = "0.7.4"
+inquire = "0.9.5"
 itertools = "0.15.0"
 rayon = "1.12.0"
 rustc-hash = "2.1.3"

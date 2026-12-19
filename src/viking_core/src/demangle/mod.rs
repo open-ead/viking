@@ -16,7 +16,7 @@ pub fn demangle_str(name: &str) -> cu::Result<String> {
     }
 
     let symbol = Symbol::new(name)?;
-    Ok(symbol.demangle(&Default::default())?)
+    Ok(symbol.demangle()?)
 }
 
 /// Try to demangle the name, or return the name unchanged if it cannot be demangled

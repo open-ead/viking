@@ -182,8 +182,10 @@ pub struct ConfigRepo {
     /// The data directory can be versioned:
     /// - `<root>/data/*` - data files for the blank version
     /// - `<root>/data/<version>/*` - data files for `<version>`
-    #[pyo3(get)]
-    pub data_path: PathBuf,
+    ///
+    /// Use the `data_path()` function (or `data_path_with_version`)
+    /// to get automatic version handling internally
+    data_path: PathBuf,
 
     /// Names of data symbol CSVs inside the data or versioned data directory.
     ///
@@ -207,8 +209,10 @@ pub struct ConfigRepo {
     /// The build directory can be versioned:
     /// - `<root>/build/*` - build files for the blank version
     /// - `<root>/build/<version>/*` - build files for `<version>`
-    #[pyo3(get)]
-    pub build_path: PathBuf,
+    ///
+    /// Use the `build_path()` function (or `build_path_with_version`)
+    /// to get automatic version handling internally
+    build_path: PathBuf,
 
     /// Name of the decomp elf inside the build or versioned build directory.
     /// Use [`decomp_elf`](Self::decomp_elf) to get the full path.
@@ -292,91 +296,114 @@ impl ConfigRepo {
 }
 #[pymethods]
 impl ConfigRepo {
-    /// Get the path to the versionless file list file.
-    pub fn file_list(&self) -> PathBuf {
-        self.data_path.join(&self.file_list)
+    /// Get the versionless data directory
+    #[inline(always)]
+    pub fn data_path(&self) -> PathBuf {
+        self.data_path_with_version(None)
     }
-    /// Get the path to the optionally-versioned file list file.
-    pub fn file_list_with_version(&self, version: Option<&str>) -> PathBuf {
+
+    /// Get the optionally-versioned data directory
+    #[inline(always)]
+    pub fn data_path_with_version(&self, version: Option<&str>) -> PathBuf {
         match version {
-            Some(v) => cu::path!(&(&self.data_path) / v / self.file_list),
-            None => self.file_list(),
+            Some(v) => self.data_path.join(v),
+            None => self.data_path.clone(),
         }
     }
+
+    /// Get the versionless build directory
+    #[inline(always)]
+    pub fn build_path(&self) -> PathBuf {
+        self.build_path_with_version(None)
+    }
+
+    /// Get the optionally-versioned build directory
+    #[inline(always)]
+    pub fn build_path_with_version(&self, version: Option<&str>) -> PathBuf {
+        match version {
+            Some(v) => self.build_path.join(v),
+            None => self.build_path.clone(),
+        }
+    }
+
+    /// Get the path to the versionless file list file.
+    #[inline(always)]
+    pub fn file_list(&self) -> PathBuf {
+        self.file_list_with_version(None)
+    }
+    /// Get the path to the optionally-versioned file list file.
+    #[inline(always)]
+    pub fn file_list_with_version(&self, version: Option<&str>) -> PathBuf {
+        cu::path!((self.data_path_with_version(version)) / self.file_list)
+    }
     /// Get the paths to the versionless data symbol list files.
+    #[inline(always)]
     pub fn data_symbols(&self) -> Vec<PathBuf> {
-        self.data_symbols
-            .iter()
-            .map(|x| self.data_path.join(x))
-            .collect()
+        self.data_symbols_with_version(None)
     }
 
     /// Get the paths to the optionally-versioned data symbol list files.
     pub fn data_symbols_with_version(&self, version: Option<&str>) -> Vec<PathBuf> {
-        match version {
-            Some(v) => self
-                .data_symbols
-                .iter()
-                .map(|x| cu::path!(&(&self.data_path) / v / x))
-                .collect(),
-            None => self.data_symbols(),
-        }
+        let data_path = self.data_path_with_version(version);
+        self.data_symbols
+            .iter()
+            .map(|x| data_path.join(x))
+            .collect()
     }
+
     /// Get the path to the versionless original game elf
+    #[inline(always)]
     pub fn original_elf(&self) -> PathBuf {
-        self.data_path.join(&self.original_elf)
+        self.original_elf_with_version(None)
     }
     /// Get the path to the optionally-versioned original game elf
+    #[inline(always)]
     pub fn original_elf_with_version(&self, version: Option<&str>) -> PathBuf {
-        match version {
-            Some(v) => cu::path!(&(&self.data_path) / v / self.original_elf),
-            None => self.original_elf(),
-        }
+        cu::path!((self.data_path_with_version(version)) / self.original_elf)
     }
     /// Get the path to the versionless original game nso, which is the original
     /// elf path with extension changed to `.nso`.
+    #[inline(always)]
     pub fn original_nso(&self) -> PathBuf {
         self.original_elf().with_extension("nso")
     }
     /// Get the path to the optionally-versioned original game nso, which is the
     /// original elf path with extension changed to `.nso`.
+    #[inline(always)]
     pub fn original_nso_with_version(&self, version: Option<&str>) -> PathBuf {
         self.original_elf_with_version(version)
             .with_extension("nso")
     }
     /// Get the path to the versionless decomp elf
+    #[inline(always)]
     pub fn decomp_elf(&self) -> PathBuf {
-        self.build_path.join(&self.build_target)
+        self.decomp_elf_with_version(None)
     }
     /// Get the path to the optionally-versioned decomp elf
+    #[inline(always)]
     pub fn decomp_elf_with_version(&self, version: Option<&str>) -> PathBuf {
-        match version {
-            Some(v) => cu::path!(&(&self.build_path) / v / self.build_target),
-            None => self.decomp_elf(),
-        }
+        cu::path!((self.build_path_with_version(version)) / self.build_target)
     }
     /// Get the path to the versionless build.ninja build file
+    #[inline(always)]
     pub fn build_ninja(&self) -> PathBuf {
-        self.build_path.join(&self.build_ninja)
+        self.build_ninja_with_version(None)
     }
     /// Get the path to the optionally-versioned build.ninja build file
+    #[inline(always)]
     pub fn build_ninja_with_version(&self, version: Option<&str>) -> PathBuf {
-        match version {
-            Some(v) => cu::path!(&(&self.build_path) / v / self.build_ninja),
-            None => self.build_ninja(),
-        }
+        cu::path!((self.build_path_with_version(version)) / self.build_ninja)
     }
 
     /// Get the path to the versionless compilation database JSON file
+    #[inline(always)]
     pub fn compilation_database(&self) -> PathBuf {
-        self.build_path.join(&self.compilation_database)
+        self.compilation_database_with_version(None)
     }
     /// Get the path to the optionally-versioned compilation database JSON file
+    #[inline(always)]
     pub fn compilation_database_with_version(&self, version: Option<&str>) -> PathBuf {
-        match version {
-            Some(v) => cu::path!(&(&self.build_path) / v / self.compilation_database),
-            None => self.compilation_database(),
-        }
+        cu::path!((self.build_path_with_version(version)) / self.compilation_database)
     }
 }
 

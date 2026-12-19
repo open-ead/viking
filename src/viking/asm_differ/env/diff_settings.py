@@ -14,7 +14,7 @@ def add_custom_arguments(parser: ArgumentParser):
     )
 
 
-using_version = ""
+using_version: str | None = None
 
 
 def apply(config: dict[str, typing.Any], args: typing.Any):  # pyright: ignore[reportAny]
@@ -61,11 +61,7 @@ def apply(config: dict[str, typing.Any], args: typing.Any):  # pyright: ignore[r
 
 def map_build_target(make_target: str):
     viking_config = get_config()
-    build_dir = str(viking_config.repo.build_path)
-    if using_version:
-        versioned_build_dir = str(viking_config.repo.build_path / using_version)
-        if make_target.startswith(versioned_build_dir):
-            return make_target[len(versioned_build_dir) :].lstrip("/\\")
+    build_dir = str(viking_config.repo.build_path_with_version(using_version))
 
     if make_target.startswith(build_dir):
         return make_target[len(build_dir) :].lstrip("/\\")
