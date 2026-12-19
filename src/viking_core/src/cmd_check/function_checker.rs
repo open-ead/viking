@@ -358,7 +358,6 @@ impl<'a, 'orig_elf, 'decomp_elf> FunctionChecker<'a, 'orig_elf, 'decomp_elf> {
                 .ok()?,
         );
 
-        // let data_symbol = self.known_data_symbols.get(orig_addr)?;
         let decomp_addr = *self.decomp_glob_data_table.get(&decomp_addr_ptr)?;
         self.check_data_symbol(orig_addr as u32, decomp_addr as u32)
     }
