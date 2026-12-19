@@ -43,12 +43,15 @@ impl<'a> SymbolTableByName<'a> {
     pub fn hydrate_data_symbols(&self, map: &fl::DataSymbolMap) -> fl::DataSymbolMap {
         // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/checks.rs#L34
         let symbols = map.as_slice().iter().filter_map(|data_sym| {
-            self.get(data_sym.name.as_str()).map(|sym| fl::DataSymbol {
-                addr: data_sym.addr,
-                name: data_sym.name.clone(),
-                size: sym.st_size,
+            self.get(data_sym.name.as_str()).map(|sym| {
+                let mut new_data_sym = data_sym.clone();
+                assert!(sym.st_size <= u32::MAX as u64);
+                new_data_sym.size = sym.st_size as u32;
+                new_data_sym
             })
         });
+        // unchecked: since the original copy is sorted, filtering
+        // keeps it sorted
         fl::DataSymbolMap::new_unchecked(symbols.collect())
     }
 
