@@ -338,15 +338,6 @@ impl<'a, 'orig_elf, 'decomp_elf> FunctionChecker<'a, 'orig_elf, 'decomp_elf> {
         None
     }
 
-    // /// Check if `orig_addr` in the original executable and `decomp_addr` in the decomp executable
-    // /// refer to the same data symbol, as defined in the data symbol listing.
-    // ///
-    // /// Returns None on success and a MismatchCause on failure.
-    // fn check_data_symbol(&self, orig_addr: u64, decomp_addr: u64) -> Option<MismatchCause> {
-    //     let symbol = self.known_data_symbols.get(orig_addr)?;
-    //     self.check_data_symbol_imp(orig_addr, decomp_addr, symbol)
-    // }
-
     /// Returns None on success and a MismatchCause on failure.
     /// Unlike check_data_symbol, this function takes the addresses of *pointers to* possible data symbols,
     /// not the symbols themselves.
@@ -383,25 +374,19 @@ impl<'a, 'orig_elf, 'decomp_elf> FunctionChecker<'a, 'orig_elf, 'decomp_elf> {
     ) -> Option<MismatchCause> {
         // find the data symbol corresponding to the access, return None
         // if the access is not a listed data symbol
-        let (data_symbol, internal_offset) = self.known_data_symbols.get_by_offset(original_access_addr)?;
-        println!("checking DS {data_symbol:#?}");
+        let (data_symbol, internal_offset) = self
+            .known_data_symbols
+            .get_by_offset(original_access_addr)?;
         // find the data symbol in the decomp ELF, return None
         // if the data symbol isn't defined at all
         let decomp_expected_symbol = self.decomp_symtab.get(data_symbol.name.as_str())?;
-        println!("-- found decomp {decomp_expected_symbol:#?}");
         let decomp_expected_access_addr = decomp_expected_symbol.st_value as u32 + internal_offset;
-        println!("-- expected: {decomp_expected_access_addr:#x}, actual {decomp_actual_access_addr:#x}");
-        // // // The reference may point inside the symbol, so the decomp must reference
-        // // // the same offset from the start of its own copy of the symbol.
-        // let offset = orig_addr - symbol.addr;
-        // // let expected = decomp_symbol.st_value + offset;
-        // // let expected = decomp_symbol.st_value;
 
         if decomp_actual_access_addr == decomp_expected_access_addr {
             None
         } else {
-            let actual_symbol_name = self.translate_decomp_addr_to_name(
-                decomp_expected_symbol.st_value);
+            let actual_symbol_name =
+                self.translate_decomp_addr_to_name(decomp_expected_symbol.st_value);
 
             Some(MismatchCause::DataReference(ReferenceDiff {
                 referenced_symbol: data_symbol.get_start(),
