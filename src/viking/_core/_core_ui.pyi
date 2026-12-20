@@ -1,4 +1,4 @@
-__all__ = ["clear_terminal", "confirm", "format_address", "format_symbol_name", "print_error", "print_error_with_detail", "print_note", "print_step", "print_warning", "print_warning_with_detail"]
+__all__ = ["clear_terminal", "confirm", "format_address", "format_symbol_name", "is_interactive", "print_error", "print_error_with_detail", "print_note", "print_step", "print_warning", "print_warning_with_detail"]
 
 def clear_terminal() -> None:
     """Clear the terminal"""
@@ -7,6 +7,8 @@ def format_address(addr: int) -> str:
     """Format an address for display"""
 def format_symbol_name(name: str) -> str:
     """Format a mangled symbol name for display. Show as `{demangled} ({mangled})`"""
+def is_interactive() -> bool:
+    """Check if the tool is running interactively"""
 def print_error(msg: str) -> None:
     """Print a message using error formatting"""
 def print_error_with_detail(msg: str, detail: str) -> None:

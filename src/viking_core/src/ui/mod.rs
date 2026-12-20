@@ -13,6 +13,15 @@ pub use tabular_fields::*;
 mod format;
 pub use format::*;
 
+/// Check if the tool is running interactively
+#[pyfunction]
+pub fn is_interactive() -> bool {
+    // probe with stdout is usually enough, just redirecting stdout
+    // would make it non-interactive
+    use std::io::IsTerminal;
+    std::io::stdout().is_terminal()
+}
+
 /// Clear the terminal
 #[pyfunction]
 pub fn clear_terminal() {
