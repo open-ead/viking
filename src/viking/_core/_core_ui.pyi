@@ -7,7 +7,8 @@ def format_address(addr: int) -> str:
     """Format an address for display"""
 def format_symbol_name(name: str) -> str:
     """Format a mangled symbol name for display. Show as `{demangled} ({mangled})`"""
-def is_interactive() -> bool: ...
+def is_interactive() -> bool:
+    """Check if the tool is running interactively"""
 def print_error(msg: str) -> None:
     """Print a message using error formatting"""
 def print_error_with_detail(msg: str, detail: str) -> None:
