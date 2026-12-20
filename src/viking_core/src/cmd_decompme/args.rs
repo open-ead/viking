@@ -64,6 +64,10 @@ pub struct Args {
     #[clap(short = 'n', long)]
     pub dry_run: bool,
 
+    /// Upload without confirmation
+    #[clap(short = 'y', long, conflicts_with = "dry_run")]
+    pub no_confirm: bool,
+
     /// Name of the function to upload
     pub function_name: String,
 }

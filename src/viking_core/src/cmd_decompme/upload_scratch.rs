@@ -99,6 +99,12 @@ pub fn run_upload(
         Some("source file paths scrubbed by context reduction")
     };
     if request_json.len() > 2_621_440 {
+        if args.no_confirm {
+            cu::bail!(
+                "request size {} exceeded the decomp.me upload limit, interactive confirmation required to upload anyway; try reducing the context more with -R2",
+                ui::ByteFormat(request_json.len() as u32)
+            );
+        }
         ui::warn!(
             "Request size = {} > 2.5MB (the size limit for decomp.me uploads)",
             ui::ByteFormat(request_json.len() as u32)
@@ -106,7 +112,9 @@ pub fn run_upload(
         ui::note!("try reducing the context more with -R2; -Rhelp for more information",);
         ui::confirm("Upload anyway?", false, prompt_hint)?;
     } else {
-        ui::confirm("Upload?", true, prompt_hint)?;
+        if !args.no_confirm {
+            ui::confirm("Upload?", true, prompt_hint)?;
+        }
     }
 
     ui::print_step("uploading...");

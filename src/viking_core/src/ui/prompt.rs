@@ -14,6 +14,9 @@ pub fn interactive_select<'a, T, FnFormat: Fn(&T) -> String>(
         [_only_match] => return Ok(Some(&options[0])),
         _ => {}
     }
+    if !ui::is_interactive() {
+        cu::bail!("User interaction required");
+    }
     ui::clear_terminal();
 
     let formatted_options = options.iter().map(fn_format).collect();
@@ -34,6 +37,9 @@ pub fn interactive_select<'a, T, FnFormat: Fn(&T) -> String>(
 /// [{help}]
 /// ```
 pub fn confirm(prompt: &str, default_value: bool, help: Option<&str>) -> cu::Result<()> {
+    if !ui::is_interactive() {
+        cu::bail!("User interaction required");
+    }
     init_inquire();
     let mut confirm = inquire::Confirm::new(prompt).with_default(default_value);
     if let Some(help) = help {

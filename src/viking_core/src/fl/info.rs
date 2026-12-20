@@ -75,7 +75,11 @@ impl InfoList {
         );
         let selected = ui::interactive_select(&prompt, candidates, |info| {
             ui::format_symbol_name(info.name())
-        })?;
+        });
+        let selected = cu::check!(
+            selected,
+            "failed to select a function from ambiguous query '{query}'"
+        )?;
         match selected {
             None => cu::bail!(
                 "no match for {} in {}",

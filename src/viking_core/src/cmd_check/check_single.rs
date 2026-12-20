@@ -226,7 +226,12 @@ fn fuzzy_resolve_function(
                     let info = file_list_candidates.into_iter().next().unwrap();
                     return Ok(FunctionToCheck::new(info, name));
                 }
-                _ => {
+                x => {
+                    if !ui::is_interactive() {
+                        cu::bail!(
+                            "found single match in {decomp_elf_desc} and {x} matches in {file_list_desc} for query '{query}', interactive resolution is required; alternatively, pass in the exact mangled name"
+                        );
+                    }
                     let info =
                         functions.interactive_select(query, &file_list_candidates, "file list")?;
                     ui::note!(
@@ -236,7 +241,7 @@ fn fuzzy_resolve_function(
                 }
             }
         }
-        x => {
+        num_decomp_elf_candidates => {
             // ambiguous in decomp elf
             // search file list to see maybe it uniquely resolves there
             let file_list_candidates = functions.fuzzy_search(query, true);
@@ -248,7 +253,7 @@ fn fuzzy_resolve_function(
                             ui::format_symbol_name(query),
                         ),
                         &format!(
-                            "but, found {x} matches in {decomp_elf_desc}; did you forget to add the function to the file list?",
+                            "but, found {num_decomp_elf_candidates} matches in {decomp_elf_desc}; did you forget to add the function to the file list?",
                         ),
                     );
                     cu::bail!("failed to resolve {query:?}");
@@ -260,6 +265,11 @@ fn fuzzy_resolve_function(
                         let decomp_elf_candidates = decomp_symtab.fuzzy_search(info.name(), true);
                         if decomp_elf_candidates.len() == 1 {
                             let (name, _) = decomp_elf_candidates[0];
+                            if !ui::is_interactive() {
+                                cu::bail!(
+                                    "interactive confirmation for query '{query}' is required; alternatively update the name in the function listing to match the mangled name exactly, and pass in the exact mangled name"
+                                );
+                            }
                             ui::confirm(
                                 &format!(
                                     "Did you mean {} from {file_list_desc}?",
@@ -279,6 +289,11 @@ fn fuzzy_resolve_function(
                     }
                     // 1 match from file list and multiple matches from decomp elf, confirm if the
                     // match from file list is what they want
+                    if !ui::is_interactive() {
+                        cu::bail!(
+                            "found single match in {file_list_desc} and {num_decomp_elf_candidates} matches from {decomp_elf_desc} for query '{query}', interactive resolution is required; alternatively, pass in the exact mangled name"
+                        );
+                    }
                     ui::confirm(
                         &format!(
                             "Did you mean {} from {file_list_desc}?",
@@ -286,7 +301,7 @@ fn fuzzy_resolve_function(
                         ),
                         true,
                         Some(&format!(
-                            "will resolve {x} matches from {decomp_elf_desc} manually",
+                            "will resolve {num_decomp_elf_candidates} matches from {decomp_elf_desc} manually",
                         )),
                     )?;
                     let (name, _) = decomp_symtab.interactive_select(
@@ -299,8 +314,13 @@ fn fuzzy_resolve_function(
                     );
                     return Ok(FunctionToCheck::new(info, name));
                 }
-                _ => {
+                num_file_list_candidates => {
                     // very ambiguous
+                    if !ui::is_interactive() {
+                        cu::bail!(
+                            "{query} is ambiguous ({num_file_list_candidates} in {file_list_desc} and {num_decomp_elf_candidates} in {decomp_elf_desc}, interactive resolution is required; alternatively, pass in the exact mangled name"
+                        );
+                    }
                     let prompt = format!(
                         "{} is ambiguous in both {decomp_elf_desc} and the {file_list_desc}; select where to resolve:",
                         query.dimmed(),
