@@ -85,5 +85,25 @@ def find_tool(tool: str) -> Path:
     return _core.find_tool(core_state, tool)
 
 
+# ======= demangle =======
+
 demangle = _core.demangle_or_as_is
 raw_or_demangled_contains = _core.raw_or_demangled_contains
+
+# ======= compdb =======
+
+CompDbEntry = _core.CompDbEntry
+
+
+def load_compilation_database_entry(
+    source_file: str, version: str | None = None
+) -> CompDbEntry:
+    """Efficiently load a single entry from the compilation database, using the file as the key."""
+    return _core.load_compilation_database_entry(core_state, source_file, version)
+
+
+def load_compilation_database_entry_at(
+    path: str | Path, source_file: str
+) -> CompDbEntry:
+    """Efficently load a single entry from the compilation database from the given path, using the file as the key."""
+    return _core.load_compilation_database_entry_at(str(path), source_file)

@@ -11,6 +11,7 @@ viking_proc_macro::make_python_cli!(check);
 viking_proc_macro::make_python_cli!(decompme);
 viking_proc_macro::make_python_cli!(listsym);
 viking_proc_macro::make_python_cli!(progress);
+viking_proc_macro::make_python_cli!(irdump);
 
 /// The low-level Python-Rust bindings
 ///
@@ -65,6 +66,9 @@ mod _core {
     #[cfg(feature = "cmd-decompme")]
     #[pymodule_export]
     use _core_cmd_decompme;
+    #[cfg(feature = "cmd-irdump")]
+    #[pymodule_export]
+    use _core_cmd_irdump;
     #[cfg(feature = "cmd-listsym")]
     #[pymodule_export]
     use _core_cmd_listsym;
@@ -235,13 +239,37 @@ mod _core {
 
     #[pymodule_export]
     use crate::config::{
-        Config, ConfigCheckMismatch, ConfigCheckMismatchAsmDiffer, ConfigDecompMe,
+        CompDbEntry, Config, ConfigCheckMismatch, ConfigCheckMismatchAsmDiffer, ConfigDecompMe,
         ConfigDecompMeTarget, ConfigRepo,
     };
 
     #[pyfunction]
     pub fn find_tool(state: State, tool: &str) -> PyResult<PathBuf> {
         pyinterop::into_pyresult(state.config.repo.find_tool(tool))
+    }
+
+    #[pyfunction]
+    pub fn load_compilation_database_entry(
+        state: State,
+        source_file: &str,
+        version: Option<&str>,
+    ) -> PyResult<CompDbEntry> {
+        pyinterop::into_pyresult(crate::config::load_compilation_database_entry(
+            &state.config,
+            source_file,
+            version,
+        ))
+    }
+
+    #[pyfunction]
+    pub fn load_compilation_database_entry_at(
+        path: &str,
+        source_file: &str,
+    ) -> PyResult<CompDbEntry> {
+        pyinterop::into_pyresult(crate::config::load_compilation_database_entry_at(
+            path,
+            source_file,
+        ))
     }
 
     #[pymodule_export]

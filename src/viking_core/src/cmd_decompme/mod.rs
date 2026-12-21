@@ -12,8 +12,6 @@ mod upload_scratch;
 mod slop {
     mod strip_comments;
     pub use strip_comments::*;
-    mod load_compdb_fast;
-    pub use load_compdb_fast::*;
     mod lexical_tree;
     pub use lexical_tree::*;
     mod wrap_no_unused;
