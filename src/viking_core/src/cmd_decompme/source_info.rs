@@ -5,10 +5,9 @@ use std::time::Instant;
 use clang::{Clang, Entity as ClangEntity, Index as ClangIndex};
 use colored::Colorize;
 use cu::pre::*;
-use json_compilation_db::Entry as CompDbEntry;
 use tempfile::Builder as TempFileBuilder;
 
-use crate::config::Config;
+use crate::config::{self, CompDbEntry, Config};
 use crate::fl;
 use crate::ui;
 
@@ -49,6 +48,8 @@ pub fn prepare_source_info(
         context,
         system_include_dirs,
     } = run_preprocessor(&entry)?;
+
+    let entry = entry.into_raw();
 
     let mut command = entry.arguments;
     // Remove the compiler command name.
@@ -164,29 +165,16 @@ fn load_compilation_database_entry(
     args: &Args,
     source_file: &str,
 ) -> cu::Result<CompDbEntry> {
-    // Read the whole file at once and parse the JSON manually.
-    // json_compilation_db::from_file is terribly slow.
-    let data_str = match &args.compilation_database {
-        Some(p) => {
-            ui::note!("overriding compilation database path from args!");
-            let p = Path::new(p);
-            if p.is_dir() {
-                cu::fs::read_string(p.join("compile_commands.json"))?
-            } else {
-                cu::fs::read_string(p)?
-            }
-        }
+    ui::note!("overriding compilation database path from args!");
+    match &args.compilation_database {
         None => {
-            let mut path = config
+            let path = config
                 .repo
                 .compilation_database_with_version(args.version.as_deref());
-            if path.is_dir() {
-                path.push("compile_commands.json");
-            }
-            cu::fs::read_string(path)?
+            config::load_compilation_database_entry(&path, source_file)
         }
-    };
-    slop::load_compdb_fast(&data_str, source_file)
+        Some(p) => config::load_compilation_database_entry(p, source_file),
+    }
 }
 
 /// Remove -c and -o flags

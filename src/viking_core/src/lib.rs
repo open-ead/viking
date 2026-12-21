@@ -61,6 +61,10 @@ mod cmd_listsym;
 #[cfg(feature = "cmd-progress")]
 mod cmd_progress;
 
+/// The `irdump` command
+#[cfg(feature = "cmd-irdump")]
+mod cmd_irdump;
+
 // === core stuff ===========================
 
 #[cfg(feature = "elf")]

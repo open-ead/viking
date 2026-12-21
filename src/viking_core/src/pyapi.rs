@@ -11,6 +11,7 @@ viking_proc_macro::make_python_cli!(check);
 viking_proc_macro::make_python_cli!(decompme);
 viking_proc_macro::make_python_cli!(listsym);
 viking_proc_macro::make_python_cli!(progress);
+viking_proc_macro::make_python_cli!(irdump);
 
 /// The low-level Python-Rust bindings
 ///
@@ -65,6 +66,9 @@ mod _core {
     #[cfg(feature = "cmd-decompme")]
     #[pymodule_export]
     use _core_cmd_decompme;
+    #[cfg(feature = "cmd-irdump")]
+    #[pymodule_export]
+    use _core_cmd_irdump;
     #[cfg(feature = "cmd-listsym")]
     #[pymodule_export]
     use _core_cmd_listsym;

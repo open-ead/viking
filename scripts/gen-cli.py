@@ -22,6 +22,7 @@ COMMANDS = [
     "decompme",
     "listsym",
     "progress",
+    "irdump",
 
     # ^ Add new commands here
 ]

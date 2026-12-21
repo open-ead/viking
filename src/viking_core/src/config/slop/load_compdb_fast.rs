@@ -2,7 +2,6 @@ use std::borrow::Cow;
 
 use cu::pre::*;
 use json::value::RawValue;
-use json_compilation_db::Entry as CompDbEntry;
 
 /// Find the entry for `source_file` in the content of a compile_commands.json,
 /// without fully parsing every entry.
@@ -13,7 +12,10 @@ use json_compilation_db::Entry as CompDbEntry;
 ///
 /// The `file` field is compared to `source_file` as-is, so `source_file` should
 /// be in the same form as the database (usually absolute).
-pub fn load_compdb_fast(compdb_content: &str, source_file: &str) -> cu::Result<CompDbEntry> {
+pub fn load_compdb_fast(
+    compdb_content: &str,
+    source_file: &str,
+) -> cu::Result<json_compilation_db::Entry> {
     let entries: Vec<LazyEntry> = cu::check!(
         json::parse(compdb_content),
         "failed to parse compilation database"
@@ -41,7 +43,7 @@ struct LazyEntry<'a> {
 }
 
 impl LazyEntry<'_> {
-    fn into_entry(self) -> cu::Result<CompDbEntry> {
+    fn into_entry(self) -> cu::Result<json_compilation_db::Entry> {
         // Fully parse the entry with json_compilation_db's parser,
         // by serializing the raw fields back to JSON and parsing that
         json::parse(&json::stringify(&self)?)

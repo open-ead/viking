@@ -127,7 +127,7 @@ fn create_source_info(
             ui::note!("source file is specified, skipping automatic source deduction");
             Some(s.to_string())
         }
-        None => match deduce_source_file_from_debug_info(decomp_elf, function_info.name()) {
+        None => match elf::deduce_source_file_from_debug_info(decomp_elf, function_info.name()) {
             Err(e) => {
                 ui::warn!("failed to deduce source file: {e:?}");
                 None
@@ -176,15 +176,4 @@ fn create_source_info(
         }
     };
     Ok(source_info)
-}
-
-/// Returns a path to the source file where the specified function is defined.
-fn deduce_source_file_from_debug_info(
-    decomp_elf: &elf::OwnedElf,
-    function_name: &str,
-) -> cu::Result<String> {
-    let ctx = decomp_elf.create_addr2line_ctx()?;
-    let (file, _) = decomp_elf.find_file_and_line_by_symbol(&ctx, function_name)?;
-
-    Ok(file)
 }
