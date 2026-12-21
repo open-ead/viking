@@ -30,6 +30,8 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
             (s.to_string(), None)
         }
         Some(function_name) => {
+            // we need to resolve the function name since it may not be a full mangled name
+            // even if it starts with _Z
             let decomp_elf = elf::load_decomp_elf(config, version)?;
             let file_list = fl::load_file_list(config, version)?;
             let functions = file_list.info_list();
@@ -61,9 +63,13 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
         }
     };
 
-    let compdb_entry = config::load_compilation_database_entry(config, source_file, version)?;
+    let compdb_file = normalize_path_string(args.compdb_file.as_deref().unwrap_or(&source_file))?;
+    let source_file = normalize_path_string(&source_file)?;
+    let compdb_entry = config::load_compilation_database_entry(config, &compdb_file, version)?;
 
     let output = run_clang_emit_llvm(
+        &source_file,
+        &compdb_file,
         &compdb_entry.arguments,
         &compdb_entry.directory,
         &args,
@@ -88,6 +94,8 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
 
 #[cu::context("failed to call clang to emit LLVM IR")]
 fn run_clang_emit_llvm(
+    source_file: &str,
+    compdb_file: &str,
     arguments: &[String],
     directory: &Path,
     cli_args: &Args,
@@ -103,7 +111,12 @@ fn run_clang_emit_llvm(
 
     let mut use_stderr_as_output = false;
 
+    let normalized_source_file = Path::new(source_file).normalize()?;
+    let normalized_compdb_file = Path::new(compdb_file).normalize()?;
+
+    // arg processing
     {
+        let mut found_source = false;
         let mut remove_next = false;
         for arg in arguments_iter {
             if remove_next {
@@ -123,9 +136,34 @@ fn run_clang_emit_llvm(
             if arg.starts_with("-g") {
                 continue;
             }
+            if arg == source_file || arg == compdb_file {
+                // replace the source file in the compdb arguments
+                // with the actual file to compile
+                command.arg(source_file);
+                found_source = true;
+                continue;
+            }
+            // in case the path in commands is spelled differently..
+            if !arg.starts_with('-') {
+                if let Ok(normalized_arg_file) = directory.join(arg).normalize() {
+                    if normalized_arg_file == normalized_source_file
+                        || normalized_arg_file == normalized_compdb_file
+                    {
+                        command.arg(source_file);
+                        found_source = true;
+                        continue;
+                    }
+                }
+            }
             command.arg(arg);
         }
+        if !found_source {
+            cu::bail!(
+                "unexpected: did not find the source file in the arguments in compile_commands.json; rerunning cmake might help."
+            );
+        }
     }
+
     command.args(["-S", "-emit-llvm", "-g0", "-o", "-"]);
     if cli_args.passes {
         command.args(["-mllvm", "-print-after-all"]);
@@ -182,4 +220,13 @@ fn is_dev_null(path: &str) -> bool {
         return false;
     };
     actual == expected
+}
+
+fn normalize_path_string(s: &str) -> cu::Result<String> {
+    let path = Path::new(s);
+    // do not re-normalize if already absolute, to preserve links
+    if path.is_absolute() {
+        return Ok(s.to_string());
+    }
+    path.normalize_exists()?.into_utf8()
 }

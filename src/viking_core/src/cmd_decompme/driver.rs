@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use colored::Colorize;
 use cu::pre::*;
 
@@ -125,7 +127,14 @@ fn create_source_info(
     let source_file = match &args.source_file {
         Some(s) => {
             ui::note!("source file is specified, skipping automatic source deduction");
-            Some(s.to_string())
+            let path = Path::new(s);
+            // normalize the source file path to match in compile_commands.json
+            Some(if path.is_absolute() {
+                // do not re-normalize if already absolute, to preserve links
+                s.to_string()
+            } else {
+                path.normalize_exists()?.into_utf8()?
+            })
         }
         None => match elf::deduce_source_file_from_debug_info(decomp_elf, function_info.name()) {
             Err(e) => {
