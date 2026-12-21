@@ -2,11 +2,142 @@ from . import State
 from collections.abc import Sequence
 from typing import Final, final
 
-__all__ = ["FileList", "Info", "Object", "Status", "is_csv", "is_csv_path", "load_file_list", "load_file_list_at", "load_file_list_csv_at", "load_file_list_yml_at", "parse_abs_address", "parse_abs_address_as_offset", "parse_file_list_csv", "parse_file_list_yml", "parse_offset", "write_file_list_csv", "write_file_list_csv_at", "write_file_list_yml", "write_file_list_yml_at"]
+__all__ = ["DataSymbol", "DataSymbolMap", "FileList", "Info", "Object", "Status", "is_csv", "is_csv_path", "load_data_symbols", "load_data_symbols_at", "load_file_list", "load_file_list_at", "load_file_list_csv_at", "load_file_list_yml_at", "parse_abs_address", "parse_abs_address_as_offset", "parse_file_list_csv", "parse_file_list_yml", "parse_offset", "write_file_list_csv", "write_file_list_csv_at", "write_file_list_yml", "write_file_list_yml_at"]
+
+@final
+class DataSymbol:
+    """A data symbol entry in [`DataSymbolMap`]"""
+    def __new__(cls, /, state: State, name: str, offset: int, size: int) -> DataSymbol: ...
+    @property
+    def end(self, /) -> int:
+        """The (absolute) end address in the original ELF"""
+    @property
+    def name(self, /) -> str:
+        """Name of the symbol in our source code."""
+    @name.setter
+    def name(self, /, value: str) -> None:
+        """Name of the symbol in our source code."""
+    @property
+    def offset(self, /) -> int:
+        """Address of the symbol in the original executable, as offset
+        from the base address defined in the config
+        """
+    @offset.setter
+    def offset(self, /, value: int) -> None:
+        """Address of the symbol in the original executable, as offset
+        from the base address defined in the config
+        """
+    @property
+    def size(self, /) -> int:
+        """Size of the symbol in our source code (according to ELF info).
+
+        This is `0` unless hydrated by calling `hydrate_data_symbols`
+        with a `SymbolTableByName`
+        """
+    @size.setter
+    def size(self, /, value: int) -> None:
+        """Size of the symbol in our source code (according to ELF info).
+
+        This is `0` unless hydrated by calling `hydrate_data_symbols`
+        with a `SymbolTableByName`
+        """
+    @property
+    def start(self, /) -> int:
+        """The (absolute) start address in the original ELF"""
+
+@final
+class DataSymbolMap:
+    """Data symbols loaded from data symbol CSVs
+
+    ## Format
+
+    Each data symbol file should be a CSV with 2 or 3 columns, CSV header row is optional:
+    - Address and Name (in this order), or
+    - Address, Size, and Name (in this order)
+
+    If a header row exists, it must be in this order.
+
+    ## Symbol Sizes
+
+    When the file doesn't provide a Size column, the sizes will be loaded as 0.
+    The ELF [`hydrate_data_symbols`](crate::elf::SymbolTableByName::hydrate_data_symbols)
+    function lets you fill the size field with data from the decomp ELF. Decomp ELF
+    is needed since the original ELF does not provide this information.
+
+    Alternatively, if you'd like the size field to be loaded from the data symbol CSV
+    directly, you can use [this Python example script](https://github.com/open-ead/viking/pull/22#issuecomment-7876370327)
+    to convert a 2-column data symbol CSV to a 3-column one.
+
+    ```ignore
+    use viking::{config, fl, elf};
+
+    let version = None; // use versionless files
+    let config = config::load_config()?;
+    let data_symbols = fl::load_data_symbols(&config, version)?;
+    let decomp_elf = elf::load_decomp_elf(&config, version)?;
+    let decomp_symtab = decomp_elf.make_symbol_map_by_name()?;
+    let data_symbols = decomp_symtab.hydrate_data_symbols(&data_symbols);
+    ```
+    """
+    def clone_list(self, /) -> list[DataSymbol]:
+        """Clone the underlying `Vec` to Python as a `list`. Modifying the returned list
+        will have no effect on the original map.
+        """
+    def get_by_offset(self, /, offset: int) -> tuple[DataSymbol | None, int]:
+        """Search for a data symbol whose address range contains `offset`.
+        `offset` should be the offset within the original executable (address
+        without the address_base).
+
+        Return the data symbol and the offset within the data symbol if found.
+        The returned offset is meaningless if the first value is `None`.
+
+        If the data symbol has size 0, it will still be returned if `offset` matches
+        its address exactly.
+
+        The returned data symbol object is a clone of the data in the list. Modifying
+        it will have no effect on the original map.
+        """
+    def get_by_orig_addr(self, /, orig_addr: int) -> tuple[DataSymbol | None, int]:
+        """Search for a data symbol whose address range contains `orig_addr`.
+        `orig_addr` should have the address base as configured in the config.
+
+        Return the data symbol and the offset within the data symbol if found.
+        The returned offset is meaningless if the first value is `None`.
+
+        If the data symbol has size 0, it will still be returned if `orig_addr` matches
+        its address exactly.
+
+        The returned data symbol object is a clone of the data in the list. Modifying
+        it will have no effect on the original map.
+        """
 
 @final
 class FileList:
-    """The YAML File List structure"""
+    """The YAML File List structure
+
+    ## Format
+    **See [Specification](https://github.com/MonsterDruide1/OdysseyDecomp/blob/master/Contributing.md#the-file-list-format)**
+
+    Note that our parser requires the top-level syntax be something like:
+    ```yaml
+    <object_name>:
+      ".text": ...
+
+    <object_name>:
+      ".text": ...
+    ```
+    This is because we split the YAML according to the `<object_name>:` lines and parse
+    the objects in parallel for better performance.
+
+    ## Legacy CSV Format
+    **note: This format is deprecated and support will be removed in the future**
+
+    The CSV should contain 4 columns in this order, header row is required:
+
+    - Address, Quality, Size, Name
+
+    Quality should be a one letter status code according to [`Status`](fl::Status::from_char).
+    """
     def __new__(cls, /, state: State, data: Sequence[tuple[str, Object]]) -> FileList: ...
     def get_all_objects(self, /) -> list[tuple[str, Object]]:
         """Get a list of all objects and their name, sorted by offset.
@@ -203,6 +334,8 @@ class Status:
 
 def is_csv(state: State, version: str | None) -> bool: ...
 def is_csv_path(path: str) -> bool: ...
+def load_data_symbols(state: State, version: str | None) -> DataSymbolMap: ...
+def load_data_symbols_at(state: State, paths: Sequence[str]) -> DataSymbolMap: ...
 def load_file_list(state: State, version: str | None) -> FileList: ...
 def load_file_list_at(state: State, path: str) -> FileList: ...
 def load_file_list_csv_at(state: State, path: str) -> FileList: ...

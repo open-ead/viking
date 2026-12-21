@@ -50,6 +50,29 @@ fn write_file_list_yml_at_imp(path: &Path, file_list_data: &[(String, Object)]) 
 }
 
 /// The YAML File List structure
+///
+/// ## Format
+/// **See [Specification](https://github.com/MonsterDruide1/OdysseyDecomp/blob/master/Contributing.md#the-file-list-format)**
+///
+/// Note that our parser requires the top-level syntax be something like:
+/// ```yaml
+/// <object_name>:
+///   ".text": ...
+///
+/// <object_name>:
+///   ".text": ...
+/// ```
+/// This is because we split the YAML according to the `<object_name>:` lines and parse
+/// the objects in parallel for better performance.
+///
+/// ## Legacy CSV Format
+/// **note: This format is deprecated and support will be removed in the future**
+///
+/// The CSV should contain 4 columns in this order, header row is required:
+///
+/// - Address, Quality, Size, Name
+///
+/// Quality should be a one letter status code according to [`Status`](fl::Status::from_char).
 #[derive(Debug, Clone, Deref, PartialEq, Eq, Hash)]
 #[pyclass(from_py_object)]
 pub struct FileList {

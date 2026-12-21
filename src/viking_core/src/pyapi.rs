@@ -157,10 +157,18 @@ mod _core {
             ))?;
             pyinterop::into_pyresult(crate::fl::write_file_list_yml_at(path, file_list))
         }
-        // todo - datasymbols
+
+        #[pyfunction]
+        fn load_data_symbols(state: State, version: Option<&str>) -> PyResult<DataSymbolMap> {
+            pyinterop::into_pyresult(crate::fl::load_data_symbols(&state.config, version))
+        }
+        #[pyfunction]
+        fn load_data_symbols_at(state: State, paths: Vec<String>) -> PyResult<DataSymbolMap> {
+            pyinterop::into_pyresult(crate::fl::load_data_symbols_at(&state.config, paths))
+        }
 
         #[pymodule_export]
-        use crate::fl::{FileList, Info, Object, Status};
+        use crate::fl::{DataSymbol, DataSymbolMap, FileList, Info, Object, Status};
         #[pyfunction]
         fn is_csv(state: State, version: Option<&str>) -> bool {
             crate::fl::is_csv(&state.config, version)

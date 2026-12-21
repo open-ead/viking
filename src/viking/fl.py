@@ -84,14 +84,34 @@ def new_file_list(objects: Sequence[tuple[str, Object]]) -> FileList:
     return FileList(core_state, objects)
 
 
+def load_data_symbols(version: str | None = None) -> DataSymbolMap:
+    """Load the optionally-versioned data symbol CSVs according to the paths in the config."""
+    return _core_fl.load_data_symbols(core_state, version)
+
+
+def load_data_symbols_at(paths: Path | Sequence[str] | Sequence[Path]) -> DataSymbolMap:
+    """Load the optionally-versioned data symbol CSV from one or more file paths."""
+    if isinstance(paths, str):
+        return _core_fl.load_data_symbols_at(core_state, [paths])
+    if isinstance(paths, Path):
+        return _core_fl.load_data_symbols_at(core_state, [str(paths)])
+
+    return _core_fl.load_data_symbols_at(core_state, [str(x) for x in paths])
+
+
 FileList = _core_fl.FileList
 Object = _core_fl.Object
+DataSymbol = _core_fl.DataSymbol
+DataSymbolMap = _core_fl.DataSymbolMap
 
 
 def new_info(names: Sequence[str]) -> Info:
     """Create a new instance of `Info`. Use this factory function instead of constructing one
     directly, because the constructor depends on the Rust module state.
     """
+    if isinstance(names, str):  # str is assignable to Sequence
+        return Info(core_state, [names])
+
     return Info(core_state, names)
 
 

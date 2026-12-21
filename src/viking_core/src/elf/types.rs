@@ -40,6 +40,10 @@ impl Function<'_> {
 #[derive(Constructor, Deref)]
 pub struct SymbolTableByName<'a>(HashMap<&'a str, Sym>);
 impl<'a> SymbolTableByName<'a> {
+    /// Filter the data symbol map to only what's defined in the ELF, and populate the `size`
+    /// field.
+    ///
+    /// Note that sizes are not checked against current values.
     pub fn hydrate_data_symbols(&self, map: &fl::DataSymbolMap) -> fl::DataSymbolMap {
         // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/checks.rs#L34
         let symbols = map.as_slice().iter().filter_map(|data_sym| {

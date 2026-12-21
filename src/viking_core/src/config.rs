@@ -189,18 +189,15 @@ pub struct ConfigRepo {
 
     /// Names of data symbol CSVs inside the data or versioned data directory.
     ///
-    /// A project may have more than 1 data symbol file. Each data symbol file
-    /// should be a CSV with 2 or 3 columns:
-    /// - Address and Name (in this order), or
-    /// - Address, Size, and Name (in this order)
-    ///
-    /// Header is optional
+    /// See [`DataSymbolMap`](crate::fl::DataSymbolMap) for the CSV format specification.
     data_symbols: Vec<PathBuf>,
 
     /// Name of the file or function listing inside the data or versioned data directory.
     ///
     /// If the name ends with `.csv`, it's assumed to use the old CSV listing format.
     /// Otherwise it's assumed to be the new YAML format.
+    ///
+    /// See [`FileList`](crate::fl::FileList) for the file format specification.
     file_list: PathBuf,
 
     /// Name of the original game elf inside the data or versioned data directory.
