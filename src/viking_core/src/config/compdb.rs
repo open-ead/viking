@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use cu::pre::*;
 
-use crate::config::slop;
+use crate::config::{Config, slop};
 use crate::pyinterop::pre::*;
 
 /// Represents an entry of the compilation database.
@@ -40,18 +40,35 @@ impl CompDbEntry {
     #[getter(output)] fn py_output(&self) -> Option<PathBuf> { self.output.clone() }
     #[setter(output)] fn py_set_output(&mut self, output: Option<PathBuf>) { self.output = output }
 }
-/// Load a single entry from the compilation database fast, using the file
+/// Efficiently load a single entry from the compilation database, using the file
 /// as the key.
 #[inline(always)]
 pub fn load_compilation_database_entry(
+    config: &Config,
+    source_file: impl AsRef<str>,
+    version: Option<&str>,
+) -> cu::Result<CompDbEntry> {
+    load_compilation_database_entry_at_imp(
+        &config.repo.compilation_database_with_version(version),
+        source_file.as_ref(),
+    )
+}
+
+/// Efficently load a single entry from the compilation database from the given path, using the file
+/// as the key.
+#[inline(always)]
+pub fn load_compilation_database_entry_at(
     path: impl AsRef<Path>,
     source_file: impl AsRef<str>,
 ) -> cu::Result<CompDbEntry> {
-    load_compilation_database_entry_imp(path.as_ref(), source_file.as_ref())
+    load_compilation_database_entry_at_imp(path.as_ref(), source_file.as_ref())
 }
 
 #[cu::context("failed to load compilation database for source file '{source_file}'")]
-fn load_compilation_database_entry_imp(path: &Path, source_file: &str) -> cu::Result<CompDbEntry> {
+fn load_compilation_database_entry_at_imp(
+    path: &Path,
+    source_file: &str,
+) -> cu::Result<CompDbEntry> {
     // Read the whole file at once and parse the JSON manually.
     // json_compilation_db::from_file is terribly slow.
     let data_str = if path.is_dir() {

@@ -61,10 +61,7 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
         }
     };
 
-    let compdb_entry = config::load_compilation_database_entry(
-        config.repo.compilation_database_with_version(version),
-        source_file,
-    )?;
+    let compdb_entry = config::load_compilation_database_entry(config, source_file, version)?;
 
     let output = run_clang_emit_llvm(
         &compdb_entry.arguments,

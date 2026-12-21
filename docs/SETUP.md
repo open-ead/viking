@@ -97,7 +97,7 @@ toolchain_bin_paths = ["toolchain/bin"]
 source_directories = ["src", "lib"]
 ```
 
-See [config.rs](../src/viking_core/src/config.rs) for the full config schema.
+See [config_file.rs](../src/viking_core/src/config/config_file.rs) for the full config schema.
 
 ## Adding the Python package
 

@@ -1,9 +1,39 @@
 from . import _core_cmd_check as _core_cmd_check, _core_cmd_decompme as _core_cmd_decompme, _core_cmd_irdump as _core_cmd_irdump, _core_cmd_listsym as _core_cmd_listsym, _core_cmd_progress as _core_cmd_progress, _core_fl as _core_fl, _core_git as _core_git, _core_ui as _core_ui
 from collections.abc import Sequence
+from os import PathLike
 from pathlib import Path
 from typing import Any, Final, final
 
-__all__ = ["Config", "ConfigCheckMismatch", "ConfigCheckMismatchAsmDiffer", "ConfigDecompMe", "ConfigDecompMeTarget", "ConfigRepo", "PyCmd", "State", "demangle_or_as_is", "find_tool", "fini_core_state", "get_top_namespace", "init_core_state", "parse_json_command", "raw_or_demangled_contains", "_core_cmd_check", "_core_cmd_decompme", "_core_cmd_irdump", "_core_cmd_listsym", "_core_cmd_progress", "_core_fl", "_core_git", "_core_ui"]
+__all__ = ["CompDbEntry", "Config", "ConfigCheckMismatch", "ConfigCheckMismatchAsmDiffer", "ConfigDecompMe", "ConfigDecompMeTarget", "ConfigRepo", "PyCmd", "State", "demangle_or_as_is", "find_tool", "fini_core_state", "get_top_namespace", "init_core_state", "load_compilation_database_entry", "load_compilation_database_entry_at", "parse_json_command", "raw_or_demangled_contains", "_core_cmd_check", "_core_cmd_decompme", "_core_cmd_irdump", "_core_cmd_listsym", "_core_cmd_progress", "_core_fl", "_core_git", "_core_ui"]
+
+@final
+class CompDbEntry:
+    """Represents an entry of the compilation database."""
+    def __str__(self, /) -> str: ...
+    @property
+    def arguments(self, /) -> list[str]:
+        """The compile command executed, as a list of arguments"""
+    @arguments.setter
+    def arguments(self, /, arguments: Sequence[str]) -> None:
+        """The compile command executed, as a list of arguments"""
+    @property
+    def directory(self, /) -> Path:
+        """The working directory of the compilation"""
+    @directory.setter
+    def directory(self, /, directory: str | PathLike) -> None:
+        """The working directory of the compilation"""
+    @property
+    def file(self, /) -> Path:
+        """The main translation unit source processed by this compilation step"""
+    @file.setter
+    def file(self, /, file: str | PathLike) -> None:
+        """The main translation unit source processed by this compilation step"""
+    @property
+    def output(self, /) -> Path | None:
+        """The name of the output created by this compilation step, if any"""
+    @output.setter
+    def output(self, /, output: str | PathLike | None) -> None:
+        """The name of the output created by this compilation step, if any"""
 
 @final
 class Config:
@@ -228,6 +258,8 @@ def get_top_namespace(function_name: str) -> str | None:
     """Get the top-level namespace of a (possibly mangled) function name."""
 def init_core_state(sys_executable: str, sys_argv0: str) -> State:
     """Initialize the Rust extension module"""
+def load_compilation_database_entry(state: State, source_file: str, version: str | None) -> CompDbEntry: ...
+def load_compilation_database_entry_at(path: str, source_file: str) -> CompDbEntry: ...
 def parse_json_command(s: str) -> PyCmd: ...
 def raw_or_demangled_contains(function_name: str, query: str) -> bool:
     """Check if the function name contains `query` either as-is or when demangled.
