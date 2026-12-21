@@ -12,10 +12,17 @@ pub struct Args {
     #[clap(long)]
     pub version: Option<String>,
 
-    /// Source file to preprocess and upload. Required if source file cannot be automatically
-    /// determined
+    /// Source file to compile and dump the IR. Required if source file cannot be automatically
+    /// determined from the function name
     #[clap(short = 's', long)]
     pub source_file: Option<String>,
+
+    /// If compiling a different scratch source file, this overrides the file to match "file" key
+    /// in the compile_commands.json to derive the compile command from.
+    ///
+    /// When omitted, the same source file is used.
+    #[clap(short = 'S', long)]
+    pub compdb_file: Option<String>,
 
     /// Output file path (stdout by default, or use `-` for stdout)
     #[clap(short = 'o', long)]
