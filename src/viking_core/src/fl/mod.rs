@@ -1,6 +1,6 @@
 //! File List utils
 //!
-//! [Specification](https://github.com/MonsterDruide1/OdysseyDecomp/blob/master/Contributing.md#the-file-list-format)
+//! **See [Specification](https://github.com/MonsterDruide1/OdysseyDecomp/blob/master/Contributing.md#the-file-list-format)**
 //!
 //! Note the CSV format for function listing is deprecated and will be removed in the future. Do not use!
 //! This is also why there is no `write_file_list` wrapper that detects the format (unlike load).

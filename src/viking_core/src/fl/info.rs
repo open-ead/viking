@@ -405,6 +405,8 @@ impl Status {
         Self::from_char(c)
     }
     /// Parse status code into enum
+    ///
+    /// See source code for the mapping
     pub fn from_char(c: char) -> cu::Result<Self> {
         Ok(match c {
             'm' => Self::NonMatchingMinor,
