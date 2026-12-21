@@ -35,7 +35,7 @@ depends-on = ["config", "fl", "demangle", "elf"]
 depends-on = ["config", "fl", "demangle", "ui", "git"]
 
 [layer.cmd_irdump]
-depends-on = ["config"]
+depends-on = ["config", "fl", "elf", "ui"]
 
 [layer.elf]
 depends-on = ["config", "fl", "demangle", "ui"]

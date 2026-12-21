@@ -53,6 +53,10 @@ mod cmd_check;
 #[cfg(feature = "cmd-decompme")]
 mod cmd_decompme;
 
+/// The `irdump` command
+#[cfg(feature = "cmd-irdump")]
+mod cmd_irdump;
+
 /// The `listsym` command
 #[cfg(feature = "cmd-listsym")]
 mod cmd_listsym;
@@ -60,10 +64,6 @@ mod cmd_listsym;
 /// The `progress` command
 #[cfg(feature = "cmd-progress")]
 mod cmd_progress;
-
-/// The `irdump` command
-#[cfg(feature = "cmd-irdump")]
-mod cmd_irdump;
 
 // === core stuff ===========================
 

@@ -23,6 +23,7 @@ cu = { package = "pistonite-cu", version = "0.9.10", features = ["fs", "yaml", "
 env_logger = "0.11.11"
 inquire = "0.9.5"
 itertools = "0.15.0"
+json_compilation_db = "1.0.2"
 rayon = "1.12.0"
 rustc-hash = "2.1.3"
 serde = { version = "1", features = ["rc"] }
@@ -47,7 +48,6 @@ owning_ref = { version = "0.4.1", optional = true }
 bad64 = { version = "0.9.0", optional = true }
 capstone = { git = "https://github.com/leoetlino/capstone-rs", rev = "f5aa278e1982bca86a67ac8b8550ab1dd70f7d9d", optional = true }
 clang = { version = "2.0.0", features = ["runtime", "clang_10_0"], optional = true }
-json_compilation_db = { version = "1.0.2", optional = true }
 lazy-init = { version = "0.5.0", optional = true }
 reqwest = { version = "0.12.3", default-features = false, features = ["http2", "blocking", "json", "rustls-tls"], optional = true }
 tempfile = { version = "3.20.0", optional = true }
@@ -57,10 +57,10 @@ strum = { version = "0.28.0", features = ["derive"], optional = true }
 pyo3-build-config = "0.28.2"
 
 [features]
-# default = []
+default = []
 # uncomment below for development for rust-analyzer, or set in your local rust-analyzer
 # config the default feature set it should use
-default = [ "python" ]
+# default = [ "python" ]
 python = [ "dep:pyo3", "global-allocator", "cmd-all" ]
 global-allocator = [ "dep:mimalloc" ]
 
@@ -78,7 +78,6 @@ cmd-decompme = [
     "elf",
     "dep:bad64",
     "dep:clang",
-    "dep:json_compilation_db",
     "dep:tempfile",
     "dep:reqwest",
     "dep:strum",
@@ -92,6 +91,7 @@ cmd-progress = [
 ]
 cmd-irdump = [
     "cu/cli",
+    "elf"
 ]
 
 elf = [
