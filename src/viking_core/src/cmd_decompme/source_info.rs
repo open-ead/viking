@@ -167,10 +167,12 @@ fn load_compilation_database_entry(
 ) -> cu::Result<CompDbEntry> {
     match &args.compilation_database {
         None => {
-            ui::note!("overriding compilation database path from args!");
             config::load_compilation_database_entry(config, source_file, args.version.as_deref())
         }
-        Some(p) => config::load_compilation_database_entry_at(p, source_file),
+        Some(p) => {
+            ui::note!("overriding compilation database path from args!");
+            config::load_compilation_database_entry_at(p, source_file)
+        }
     }
 }
 
