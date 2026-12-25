@@ -299,9 +299,9 @@ impl Info {
 /// It may hold exactly one name that can be empty or non-empty,
 /// but if it holds more than one name, then every name must be non-empty.
 ///
-/// A function might have multiple name when the compiler merges
+/// One example of a function having multiple names is when the compiler merges
 /// the C1/C2 constructors or D1/D2 destructors
-#[derive(Clone, Debug, PartialEq, Eq, Display, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Display, Hash, Into)]
 #[display("{:?}", self.0)]
 #[repr(transparent)]
 pub struct AddressLabel(Vec<String>);

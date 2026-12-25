@@ -4,6 +4,7 @@ use std::io::Cursor;
 
 use cu::pre::*;
 use rayon::prelude::*;
+use rustc_hash::FxHashSet;
 
 use crate::config::OBJECT_LEN_UPPER_BOUND;
 use crate::fl;
@@ -85,11 +86,19 @@ pub fn parse_file_list_yml_objects(bytes: &[u8]) -> cu::Result<Vec<(String, fl::
             Err(e) => {
                 ui::error!("{e:?}");
             }
-            Ok(x) => objects.push(x),
+            Ok(x) => {
+                objects.push(x);
+            }
         }
     }
     if objects.len() != expected_len {
         cu::bail!("error parsing objects in the file list");
+    }
+    let mut names = FxHashSet::with_capacity_and_hasher(objects.len(), Default::default());
+    for (name, _) in &objects {
+        if !names.insert(name) {
+            cu::bail!("duplicated object name in file list: {name}");
+        }
     }
 
     Ok(objects)
