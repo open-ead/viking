@@ -241,7 +241,7 @@ wheels = [
 
 [[package]]
 name = "nx-decomp-tools-viking"
-version = "0.1.10"
+version = "0.1.11"
 source = { editable = "." }
 dependencies = [
     { name = "asm-differ" },
