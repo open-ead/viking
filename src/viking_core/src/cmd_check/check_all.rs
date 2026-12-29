@@ -42,11 +42,12 @@ pub fn run_check_all(
     if args.check_object_ordering {
         let object_names: Vec<&String> = file_list
             .iter()
-            .filter_map(|(nm, _)| {
-                if nm.contains("UNKNOWN") || nm.contains("Unknown/") {
+            .filter_map(|obj| {
+                let name = &obj.name;
+                if name.contains("UNKNOWN") || name.contains("Unknown/") {
                     return None;
                 }
-                Some(nm)
+                Some(name)
             })
             .collect_vec();
         object_names.windows(2).for_each(|e| {
@@ -84,7 +85,7 @@ pub fn run_check_all(
         };
         PerThreadCheckContext {
             capstone,
-            addr2line_ctx
+            // addr2line_ctx
         }
     }, |ctx, function| {
             let mut changed = false;
@@ -136,8 +137,8 @@ pub fn run_check_all(
 
 struct PerThreadCheckContext {
     capstone: cs::Capstone,
-    /// addr2line ctx if needed
-    addr2line_ctx: cu::Result<elf::Addr2LineContext>,
+    //// addr2line ctx if needed
+    // addr2line_ctx: cu::Result<elf::Addr2LineContext>,
 }
 
 /// Check a single function in check_all mode
@@ -161,7 +162,7 @@ fn check_function(
         checker,
         &mut ctx.capstone,
         function,
-        ctx.addr2line_ctx.as_ref(),
+        // ctx.addr2line_ctx.as_ref(),
         args,
     )?;
     match check_result {
@@ -184,21 +185,22 @@ fn check_function(
     }
 
     if args.check_placement {
-        let addr2line_ctx = ctx.addr2line_ctx.as_ref().unwrap();
-        if let Some((object_name_in_file_list, _)) = file_list.object_from_offset(function.offset) {
-            // skip UNKNOWN
-            if object_name_in_file_list.ends_with(".o") {
-                check_placement(
-                    config,
-                    checker,
-                    addr2line_ctx,
-                    function,
-                    object_name_in_file_list,
-                    failed,
-                    args,
-                )?;
-            }
-        }
+        todo!()
+        // let addr2line_ctx = ctx.addr2line_ctx.as_ref().unwrap();
+        // if let Some(obj) = file_list.object_from_offset(function.offset) {
+        //     // skip UNKNOWN
+        //     if obj.name.ends_with(".o") {
+        //         check_placement(
+        //             config,
+        //             checker,
+        //             addr2line_ctx,
+        //             function,
+        //             &obj.name,
+        //             failed,
+        //             args,
+        //         )?;
+        //     }
+        // }
     }
 
     Ok(passed)
@@ -210,7 +212,7 @@ fn check_match(
     checker: &FunctionChecker,
     cs: &mut cs::Capstone,
     function: &fl::Info,
-    addr2line_ctx: Result<&elf::Addr2LineContext, &cu::Error>,
+    // addr2line_ctx: Result<&elf::Addr2LineContext, &cu::Error>,
     args: &Args,
 ) -> cu::Result<CheckResult> {
     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/tools/check.rs#L229
@@ -292,30 +294,31 @@ fn check_match(
             }
 
             if args.check_mismatch_comments {
-                let ctx = match addr2line_ctx {
-                    Ok(x) => x,
-                    Err(e) => {
-                        cu::bail!(
-                            "addr2line_ctx should be available when checking mismatch comments!: {e:?}"
-                        );
-                    }
-                };
-                if let Ok((file, line)) = checker
-                    .decomp_elf
-                    .find_file_and_line_by_symbol(ctx, function.name())
-                {
-                    let mut is_filtered_out = false;
-                    if let Ok(ObjectPathResult::Matched(object_path)) =
-                        file_path_to_object_path(&file, config)
-                    {
-                        if should_skip_object_check(&object_path, config) {
-                            is_filtered_out = true;
-                        }
-                    }
-                    if !is_filtered_out {
-                        check_mismatch_comment(&file, line, function.name())?;
-                    }
-                }
+                todo!()
+                // let ctx = match addr2line_ctx {
+                //     Ok(x) => x,
+                //     Err(e) => {
+                //         cu::bail!(
+                //             "addr2line_ctx should be available when checking mismatch comments!: {e:?}"
+                //         );
+                //     }
+                // };
+                // if let Ok((file, line)) = checker
+                //     .decomp_elf
+                //     .find_file_and_line_by_symbol(ctx, function.name())
+                // {
+                //     let mut is_filtered_out = false;
+                //     if let Ok(ObjectPathResult::Matched(object_path)) =
+                //         file_path_to_object_path(&file, config)
+                //     {
+                //         if should_skip_object_check(&object_path, config) {
+                //             is_filtered_out = true;
+                //         }
+                //     }
+                //     if !is_filtered_out {
+                //         check_mismatch_comment(&file, line, function.name())?;
+                //     }
+                // }
             }
 
             if function.status == fl::Status::NotDecompiled {
@@ -335,86 +338,87 @@ fn check_match(
 fn check_placement(
     config: &Config,
     checker: &FunctionChecker,
-    addr2line_ctx: &elf::Addr2LineContext,
+    // addr2line_ctx: &elf::Addr2LineContext,
     function: &fl::Info,
     object_name_in_file_list: &str,
     failed: &cu::Atomic<bool, bool>,
     args: &Args,
 ) -> cu::Result<()> {
-    // REFERENCE=https://github.com/LynxDev2/nx-decomp-tools/blob/50b88fd5b043bdfd3af49b15f1d70be295c0e9ca/viking/src/tools/check.rs#L549
-    let demangled_name = demangle::demangle_or_as_is(function.name());
-    let location_info = checker
-        .decomp_elf
-        .find_file_and_line_by_symbol(addr2line_ctx, function.name());
-    let Ok((file_name, _)) = location_info else {
-        return Ok(());
-    };
-    let sym = checker
-        .decomp_elf
-        .find_function_symbol_by_name(function.name())?;
-    if function.lazy {
-        if sym.st_bind() != goblin::elf::sym::STB_WEAK {
-            ui::print_warn_or_error(
-                &format!(
-                    "Found function that is marked as lazy in the file list, but not in the decomp elf: {:?} (maybe move it into the header?)",
-                    demangled_name
-                ),
-                args.warnings_as_errors,
-            );
-            if args.warnings_as_errors {
-                failed.set(true);
-            }
-        }
-        // lazy functions skip the placement check, because the first implemented
-        // TU would have its definition
-        return Ok(());
-    }
-    if sym.st_bind() == goblin::elf::sym::STB_WEAK {
-        ui::print_warn_or_error(
-            &format!(
-                "Found function that is marked as lazy in the decomp elf, but not in the file list: {:?} (maybe move it into the cpp?)",
-                demangled_name
-            ),
-            args.warnings_as_errors,
-        );
-        if args.warnings_as_errors {
-            failed.set(true);
-        }
-    }
-
-    let object_path = match file_path_to_object_path(&file_name, config)? {
-        ObjectPathResult::NotCpp => return Ok(()),
-        ObjectPathResult::NotInRoot => {
-            ui::print_warn_or_error(
-                &format!("File {file_name} is not in the repo root!!"),
-                args.warnings_as_errors,
-            );
-            if args.warnings_as_errors {
-                failed.set(true);
-            }
-            return Ok(());
-        }
-        ObjectPathResult::Matched(x) => x,
-    };
-
-    if should_skip_object_check(&object_path, config) {
-        return Ok(());
-    }
-
-    if object_path != object_name_in_file_list {
-        ui::print_warn_or_error(
-            &format!(
-                "Found function implemented in the wrong file: {:?}, implemented in: {:?}, should be implemented in: {:?}",
-                demangled_name, object_path, object_name_in_file_list
-            ),
-            args.warnings_as_errors,
-        );
-        if args.warnings_as_errors {
-            failed.set(true);
-        }
-    }
-
-    Ok(())
+    todo!()
+    // // REFERENCE=https://github.com/LynxDev2/nx-decomp-tools/blob/50b88fd5b043bdfd3af49b15f1d70be295c0e9ca/viking/src/tools/check.rs#L549
+    // let demangled_name = demangle::demangle_or_as_is(function.name());
+    // let location_info = checker
+    //     .decomp_elf
+    //     .find_file_and_line_by_symbol(addr2line_ctx, function.name());
+    // let Ok((file_name, _)) = location_info else {
+    //     return Ok(());
+    // };
+    // let sym = checker
+    //     .decomp_elf
+    //     .find_function_symbol_by_name(function.name())?;
+    // if function.lazy {
+    //     if sym.st_bind() != goblin::elf::sym::STB_WEAK {
+    //         ui::print_warn_or_error(
+    //             &format!(
+    //                 "Found function that is marked as lazy in the file list, but not in the decomp elf: {:?} (maybe move it into the header?)",
+    //                 demangled_name
+    //             ),
+    //             args.warnings_as_errors,
+    //         );
+    //         if args.warnings_as_errors {
+    //             failed.set(true);
+    //         }
+    //     }
+    //     // lazy functions skip the placement check, because the first implemented
+    //     // TU would have its definition
+    //     return Ok(());
+    // }
+    // if sym.st_bind() == goblin::elf::sym::STB_WEAK {
+    //     ui::print_warn_or_error(
+    //         &format!(
+    //             "Found function that is marked as lazy in the decomp elf, but not in the file list: {:?} (maybe move it into the cpp?)",
+    //             demangled_name
+    //         ),
+    //         args.warnings_as_errors,
+    //     );
+    //     if args.warnings_as_errors {
+    //         failed.set(true);
+    //     }
+    // }
+    //
+    // let object_path = match file_path_to_object_path(&file_name, config)? {
+    //     ObjectPathResult::NotCpp => return Ok(()),
+    //     ObjectPathResult::NotInRoot => {
+    //         ui::print_warn_or_error(
+    //             &format!("File {file_name} is not in the repo root!!"),
+    //             args.warnings_as_errors,
+    //         );
+    //         if args.warnings_as_errors {
+    //             failed.set(true);
+    //         }
+    //         return Ok(());
+    //     }
+    //     ObjectPathResult::Matched(x) => x,
+    // };
+    //
+    // if should_skip_object_check(&object_path, config) {
+    //     return Ok(());
+    // }
+    //
+    // if object_path != object_name_in_file_list {
+    //     ui::print_warn_or_error(
+    //         &format!(
+    //             "Found function implemented in the wrong file: {:?}, implemented in: {:?}, should be implemented in: {:?}",
+    //             demangled_name, object_path, object_name_in_file_list
+    //         ),
+    //         args.warnings_as_errors,
+    //     );
+    //     if args.warnings_as_errors {
+    //         failed.set(true);
+    //     }
+    // }
+    //
+    // Ok(())
 }
 
 fn check_mismatch_comment(file_path: &str, line: u32, function_symbol: &str) -> cu::Result<()> {

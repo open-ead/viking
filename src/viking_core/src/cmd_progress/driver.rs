@@ -158,9 +158,9 @@ fn build_report(config: &Config, args: &Args, source: &FileListSource) -> cu::Re
 
 fn build_report_from_file_list(file_list: &fl::FileList, group_type: Option<GroupType>) -> Report {
     let mut builder = Builder::new(group_type);
-    for (object_name, object) in file_list.iter() {
+    for object in file_list.iter() {
         for info in &object.text_section {
-            builder.add_info(object_name, info.clone());
+            builder.add_info(&object.name, info.clone());
         }
     }
     builder.done()

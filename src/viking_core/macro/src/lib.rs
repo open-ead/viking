@@ -32,3 +32,22 @@ macro_rules! profiler {
         viking::ui::Profiler::new(format!($($label)*))
     }
 }
+
+/// Macro for mapping accessor functions for inner fields that cannot
+/// be exposed directly due to lifetime safety.
+#[macro_export]
+macro_rules! impl_accessors {
+    // See ElfInfo for example
+    ( #![lifetime = $life:lifetime] $(
+        $( #[doc = $doc:literal] )*
+        pub fn $func:ident() -> $retty:ty { $($imp:tt)* }
+    )* ) => {
+        $(
+            $( #[doc = $doc] )*
+            #[inline(always)]
+            pub fn $func<$life>(&$life self) -> $retty { $crate::impl_accessors!(__continue1 self $func $($imp)*) }
+        )*
+    };
+    (__continue1 $self:ident $func:ident ..) => { { $self.inner().$func } };
+    (__continue1 $self:ident $func:ident &..) => { { &$self.inner().$func } };
+}

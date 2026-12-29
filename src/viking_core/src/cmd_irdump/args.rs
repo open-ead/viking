@@ -46,6 +46,10 @@ pub struct Args {
     #[clap(long)]
     pub passes: bool,
 
+    /// Translation unit hint to disambiguate symbol names that exist in multiple TUs
+    #[clap(short = 'T', long)]
+    pub translation_unit: Option<String>,
+
     /// Name of the function to dump the LLVM IR for
     ///
     /// If missing, --full -s SOURCE_FILE must be specified

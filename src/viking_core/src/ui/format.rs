@@ -15,6 +15,29 @@ pub fn format_symbol_name(name: &str) -> String {
         Err(_) => name.blue().to_string(),
     }
 }
+/// Format a mangled symbol name for display. Show as `{demangled} ({mangled})`
+#[pyfunction]
+pub fn format_symbol_name_file_line_opt(name: &str, location: Option<(&str, u32)>) -> String {
+    match location {
+        Some((file, line)) => format_symbol_name_file_line(name, file, line),
+        None => format_symbol_name(name),
+    }
+}
+
+/// Format a mangled symbol name for display. Show as `{demangled} ({mangled})`
+#[pyfunction]
+pub fn format_symbol_name_file_line(name: &str, file: &str, line: u32) -> String {
+    if line == 0 {
+        format!("{} {}", format_symbol_name(name), file.dimmed())
+    } else {
+        format!(
+            "{} {}:{}",
+            format_symbol_name(name),
+            file.dimmed(),
+            line.to_string().dimmed()
+        )
+    }
+}
 
 /// Format an address for display
 #[pyfunction]

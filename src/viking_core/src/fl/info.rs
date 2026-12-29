@@ -9,19 +9,37 @@ use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::demangle;
+use crate::elf;
 use crate::fl;
 #[cfg(feature = "python")]
 use crate::pyinterop;
 use crate::pyinterop::pre::*;
 #[cfg(feature = "python")]
 use crate::python;
-use crate::ui;
 
 /// List of all [`Info`]s
 #[derive(Clone, Default, Constructor, Into, Debug, Deref, DerefMut, PartialEq, Eq, Hash)]
 #[repr(transparent)]
 pub struct InfoList(Vec<Info>);
 impl InfoList {
+    /// Create a new filtered function list with only symbols from the ELF
+    pub fn filter_by_elf_syms<E: elf::StableDeref>(&self, elf: &elf::ElfInfo<E>) -> Self {
+        self.filter(|f| {
+            f.names()
+                .iter()
+                .any(|name| elf.sym_names().contains_name(name))
+        })
+    }
+    /// Create a new filtered function list
+    pub fn filter<P: FnMut(&Info) -> bool>(&self, mut predicate: P) -> Self {
+        Self(
+            self.0
+                .iter()
+                .filter(|info| predicate(info))
+                .cloned()
+                .collect(),
+        )
+    }
     /// Create a map of offset to [`Info`]
     pub fn make_known_function_map(&self) -> FxHashMap<u32, fl::Info> {
         // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/functions.rs#L221
@@ -46,81 +64,41 @@ impl InfoList {
 
         known_functions
     }
-
-    /// Fuzzy search by `name`, then interactively select a result.
-    pub fn interactive_fuzzy_select(&self, name: &str, description: &str) -> cu::Result<Info> {
-        let candidates = self.fuzzy_search(name, true);
-        self.interactive_select(name, &candidates, description)
-    }
-
-    /// Interactively select an [`Info`] from a list of candidates filtered
-    /// from this list
-    pub fn interactive_select(
-        &self,
-        query: &str,
-        candidates: &[Info],
-        description: &str,
-    ) -> cu::Result<Info> {
-        // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/ui.rs#L71
-        let match_word = if candidates.len() == 1 {
-            "match"
-        } else {
-            "matches"
-        };
-        let prompt = format!(
-            "{} is ambiguous in {} (found {} {match_word}); did you mean:",
-            query.dimmed(),
-            description.red(),
-            candidates.len()
-        );
-        let selected = ui::interactive_select(&prompt, candidates, |info| {
-            ui::format_symbol_name(info.name())
-        });
-        let selected = cu::check!(
-            selected,
-            "failed to select a function from ambiguous query '{query}'"
-        )?;
-        match selected {
-            None => cu::bail!(
-                "no match for {} in {}",
-                ui::format_symbol_name(query),
-                description.red()
-            ),
-            Some(info) => Ok(info.clone()),
-        }
-    }
-
-    /// Find a function by name
-    pub fn find_exact(&self, name: &str) -> Option<Info> {
-        self.0
+    /// Find in the list of symbols whose name matches the input exactly
+    pub fn find_exact(&self, name: &str) -> Self {
+        let mut candidates = self
+            .0
             .par_iter()
-            .find_first(|function| function.name() == name)
+            .filter(|info| info.names().iter().any(|x| x == name))
             .cloned()
+            .collect::<Vec<_>>();
+        candidates.sort_by_key(|info| info.offset);
+        Self(candidates)
     }
 
     /// Fuzzy search symbol info given the query string. Return matched symbol infos.
     ///
-    /// If `prefer_exact` is true, it will return just the exact match if there is one.
-    pub fn fuzzy_search(&self, name: &str, prefer_exact: bool) -> Vec<Info> {
+    /// If `prefer_exact` is true, it will return just the exact match if there is any.
+    pub fn find_fuzzy(&self, name: &str, prefer_exact: bool) -> Self {
         // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/functions.rs#L257
         if prefer_exact {
-            if let Some(exact_match) = self.find_exact(name) {
-                return vec![exact_match.clone()];
+            let exact_matches = self.find_exact(name);
+            if !exact_matches.is_empty() {
+                return exact_matches;
             }
         }
-
         // Find all functions whose demangled name contains the specified string.
         // This is more expensive than a simple string comparison, so only do this after
         // we have failed to find an exact match.
-        let mut candidates: Vec<Info> = self
+        let mut candidates = self
             .0
             .par_iter()
             .filter(|function| demangle::raw_or_demangled_contains(function.name(), name))
             .cloned()
-            .collect();
+            .collect::<Vec<_>>();
 
         candidates.sort_by_key(|info| info.offset);
-        candidates
+        Self(candidates)
     }
 }
 

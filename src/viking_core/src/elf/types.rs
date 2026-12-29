@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::ffi::{CStr, c_char};
 use std::fs::File;
 use std::ops::Range;
 
@@ -20,22 +19,6 @@ pub struct OwnedElf {
     pub address_base: u64,
 }
 
-pub struct Function<'a> {
-    /// The ELF this function comes from.
-    pub owner_elf: &'a OwnedElf,
-    /// The virtual address of the function in its containing executable.
-    /// *Note*: does not contain the base address (per defined in the config file).
-    pub addr: u64,
-    /// The bytes that make up the code for this function.
-    pub code: &'a [u8],
-}
-impl Function<'_> {
-    #[inline]
-    pub fn get_addr_range(&self) -> Range<u64> {
-        // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/elf.rs#L48
-        self.addr..(self.addr + self.code.len() as u64)
-    }
-}
 
 #[derive(Constructor, Deref)]
 pub struct SymbolTableByName<'a>(HashMap<&'a str, Sym>);
@@ -134,21 +117,5 @@ pub type SymbolTableByAddr = FxHashMap<u64, Sym>;
 pub type AddrToNameMap<'a> = FxHashMap<u64, &'a str>;
 pub type GlobDataTable = FxHashMap<u64, u64>;
 
-pub struct SymbolStringTable<'elf> {
-    pub bytes: &'elf [u8],
-}
-
-impl<'elf> SymbolStringTable<'elf> {
-    pub fn get_string(&self, offset: usize) -> &'elf str {
-        // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/elf.rs#L166
-        unsafe {
-            std::str::from_utf8_unchecked(
-                CStr::from_ptr(self.bytes[offset..self.bytes.len()].as_ptr() as *const c_char)
-                    .to_bytes(),
-            )
-        }
-    }
-}
-
-pub type Addr2LineContext =
-    addr2line::Context<addr2line::gimli::EndianRcSlice<addr2line::gimli::RunTimeEndian>>;
+// pub type Addr2LineContext =
+//     addr2line::Context<addr2line::gimli::EndianRcSlice<addr2line::gimli::RunTimeEndian>>;

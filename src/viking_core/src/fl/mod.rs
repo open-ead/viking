@@ -12,6 +12,10 @@
 mod driver;
 pub use driver::*;
 
+/// Select or resolve, interactively if needed, function info from query strings
+mod query;
+pub use query::*;
+
 /// Implementation for the YAML file list format
 mod file_list_yml;
 pub use file_list_yml::*;

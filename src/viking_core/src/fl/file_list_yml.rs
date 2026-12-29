@@ -1,4 +1,3 @@
-use std::fmt::Write;
 use std::path::Path;
 
 use cu::pre::*;
@@ -11,6 +10,7 @@ use crate::pyinterop;
 use crate::pyinterop::pre::*;
 #[cfg(feature = "python")]
 use crate::python;
+use crate::ui;
 
 /// Load the file list from a path, assuming YAML format
 #[inline(always)]
@@ -33,16 +33,12 @@ fn parse_file_list_imp(config: &Config, bytes: &[u8]) -> cu::Result<FileList> {
 ///
 /// Note you can pass in a reference of [`fl::FileList`] directly because it implements `Deref`.
 #[inline(always)]
-pub fn write_file_list_yml_at(
-    path: impl AsRef<Path>,
-    file_list_data: &[(String, Object)],
-) -> cu::Result<()> {
+pub fn write_file_list_yml_at(path: impl AsRef<Path>, file_list_data: &[Object]) -> cu::Result<()> {
     write_file_list_yml_at_imp(path.as_ref(), file_list_data)
 }
-fn write_file_list_yml_at_imp(path: &Path, file_list_data: &[(String, Object)]) -> cu::Result<()> {
+fn write_file_list_yml_at_imp(path: &Path, file_list_data: &[Object]) -> cu::Result<()> {
     let mut buf = String::new();
-    for (name, obj) in file_list_data {
-        writeln!(&mut buf, "{}:", fl::quote_yaml_string_if_needed(name))?;
+    for obj in file_list_data {
         obj.fmt_file_list_yml(&mut buf)?;
     }
     cu::fs::write(path, buf)?;
@@ -77,7 +73,7 @@ fn write_file_list_yml_at_imp(path: &Path, file_list_data: &[(String, Object)]) 
 #[pyclass(from_py_object)]
 pub struct FileList {
     #[deref]
-    data: Vec<(String, Object)>,
+    data: Vec<Object>,
     // this is not public because mutating this list will not
     // save it into the data map
     info_list: fl::InfoList,
@@ -85,8 +81,8 @@ pub struct FileList {
 
 impl FileList {
     /// Create a new file list from in-memory list of objects
-    pub fn new(config: &Config, mut objects: Vec<(String, Object)>) -> cu::Result<Self> {
-        for (_, object) in &mut objects {
+    pub fn new(config: &Config, mut objects: Vec<Object>) -> cu::Result<Self> {
+        for object in &mut objects {
             cu::ensure!(
                 !object.text_section.is_empty(),
                 "an object in the file list must have a non-empty .text section"
@@ -96,7 +92,7 @@ impl FileList {
                 info.data_mut().address_base = config.repo.address_base;
             }
         }
-        objects.sort_by_key(|(_, obj)| obj.offset());
+        objects.sort_by_key(|obj| obj.offset());
 
         let mut file_list = FileList {
             data: objects,
@@ -111,10 +107,12 @@ impl FileList {
     /// Convert a flat info list into a file list, putting everything in a single "UNKNOWN" file
     pub fn from_info_list(info_list: fl::InfoList) -> Self {
         let unknown_object = Object {
+            name: config::FILE_LIST_UNKNOWN_FILE.to_string(),
+            hash: 1,
             text_section: info_list.clone().into(),
         };
         Self {
-            data: vec![(config::FILE_LIST_UNKNOWN_FILE.to_string(), unknown_object)],
+            data: vec![unknown_object],
             info_list,
         }
     }
@@ -132,30 +130,49 @@ impl FileList {
         Ok(())
     }
 
-    fn check_names(&self, num_names: usize) -> cu::Result<()> {
+    fn check_names(&self, max_num_names_in_unit: usize) -> cu::Result<()> {
         // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/functions.rs#L97
-        let mut seen_names = if num_names == 0 {
+        let mut seen_names = if max_num_names_in_unit == 0 {
             Default::default()
         } else {
-            FxHashSet::with_capacity_and_hasher(num_names, Default::default())
+            FxHashSet::with_capacity_and_hasher(max_num_names_in_unit, Default::default())
         };
-        let mut duplicates = Vec::new();
 
-        for entry in self.info_list.iter() {
-            let start = entry.get_start();
-            let is_decompiled = entry.is_decompiled();
-            if is_decompiled && entry.label.name().is_empty() {
-                cu::bail!("function at 0x{start:016x} is marked as O/M/m but has an empty name",);
-            }
-            for n in entry.label.names() {
-                if !n.is_empty() && !seen_names.insert(n) {
-                    duplicates.push(n);
+        let mut obj_with_errors = 0;
+        let mut duplicates = Vec::new();
+        for object in &self.data {
+            duplicates.clear();
+            seen_names.clear();
+            let mut has_error = false;
+            for info in &object.text_section {
+                let is_decompiled = info.is_decompiled();
+                if is_decompiled && info.name().is_empty() {
+                    let start = info.get_start();
+                    ui::error!(
+                        "{object}: 0x{start:016x} is marked as O/M/m but does not have a name",
+                    );
+                    has_error = true;
                 }
+                for n in info.names() {
+                    if !n.is_empty() && !seen_names.insert(n) {
+                        duplicates.push(n);
+                    }
+                }
+            }
+
+            if !duplicates.is_empty() {
+                ui::error!("found duplicates in {object}: {:#?}", duplicates);
+                has_error = true;
+            }
+            if has_error {
+                obj_with_errors += 1;
             }
         }
 
-        if !duplicates.is_empty() {
-            cu::bail!("found duplicates: {:#?}", duplicates);
+        if obj_with_errors != 0 {
+            cu::bail!(
+                "found issues with names in {obj_with_errors} objects, please see error above"
+            );
         }
 
         Ok(())
@@ -181,41 +198,70 @@ impl FileList {
 
     /// Search for the object whose name matches the input
     pub fn object_from_name(&self, name: &str) -> Option<&Object> {
-        let (_, object) = self.data.iter().find(|(n, _)| n == name)?;
+        let object = self.data.iter().find(|obj| obj.name == name)?;
         Some(object)
     }
 
     /// Search for the object whose name matches the input
-    pub fn object_from_name_mut(&mut self, name: &str) -> Option<(&mut String, &mut Object)> {
-        let (name, object) = self.data.iter_mut().find(|(n, _)| n == name)?;
-        Some((name, object))
+    pub fn object_from_name_mut(&mut self, name: &str) -> Option<&mut Object> {
+        let object = self.data.iter_mut().find(|obj| obj.name == name)?;
+        Some(object)
+    }
+
+    /// Get the object containing the symbol info
+    #[inline(always)]
+    pub fn object_from_info<'a>(&'a self, info: &fl::Info) -> Option<&'a Object> {
+        let object = self.object_from_offset(info.offset)?;
+        // object_from_offset is a range binary search so we need to ensure
+        // the input actually exists
+        if object
+            .text_section
+            .binary_search_by_key(&info.offset, |x| x.offset)
+            .is_err()
+        {
+            return None;
+        }
+        Some(object)
+    }
+
+    /// Get the object containing the symbol info
+    #[inline(always)]
+    pub fn object_from_info_mut<'a>(&'a mut self, info: &fl::Info) -> Option<&'a mut Object> {
+        let object = self.object_from_offset_mut(info.offset)?;
+        // object_from_offset is a range binary search so we need to ensure
+        // the input actually exists
+        if object
+            .text_section
+            .binary_search_by_key(&info.offset, |x| x.offset)
+            .is_err()
+        {
+            return None;
+        }
+        Some(object)
     }
 
     /// Get the name and object data for the object containing the offset
     ///
     /// If the offset is larger than all objects, the last object is returned.
-    pub fn object_from_offset(&self, offset: u32) -> Option<(&str, &Object)> {
-        let (name, object) = &self.data[self.object_index_from_offset(offset)?];
-        Some((name, object))
+    pub fn object_from_offset(&self, offset: u32) -> Option<&Object> {
+        let object = &self.data[self.object_index_from_offset(offset)?];
+        Some(object)
     }
 
     /// Get the name and object data for the object containing the offset
     ///
     /// If the offset is larger than all objects, the last object is returned.
-    pub fn object_from_offset_mut(&mut self, offset: u32) -> Option<(&mut String, &mut Object)> {
+    pub fn object_from_offset_mut(&mut self, offset: u32) -> Option<&mut Object> {
         let i = self.object_index_from_offset(offset)?;
-        let (name, object) = &mut self.data[i];
-        Some((name, object))
+        let object = &mut self.data[i];
+        Some(object)
     }
 
     /// Get the index of the object containing the offset
     ///
     /// If the offset is larger than all objects, the last object is returned.
     pub fn object_index_from_offset(&self, offset: u32) -> Option<usize> {
-        match self
-            .data
-            .binary_search_by_key(&offset, |(_, obj)| obj.offset())
-        {
+        match self.data.binary_search_by_key(&offset, |obj| obj.offset()) {
             Ok(i) => Some(i),
             Err(i) => {
                 // if i == 0 then the offset to search for is less than
@@ -234,7 +280,7 @@ impl FileList {
     pub fn reload_info_list(&mut self) -> usize {
         let mut num_names = 0;
         let mut info_list = Vec::with_capacity(config::FUNCTION_LEN_UPPER_BOUND);
-        for (_, object) in &self.data {
+        for object in &self.data {
             for info in &object.text_section {
                 num_names += info.names().len();
             }
@@ -256,7 +302,7 @@ impl FileList {
         update_fn: F,
     ) -> cu::Result<()> {
         if let Some(i) = self.object_index_from_offset(offset) {
-            let object = &mut self.data[i].1;
+            let object = &mut self.data[i];
             for function in object.text_section.iter_mut() {
                 if function.offset == offset {
                     update_fn(function.data_mut());
@@ -272,7 +318,7 @@ impl FileList {
 #[pymethods]
 impl FileList {
     #[new]
-    fn py_new(state: &python::State, data: Vec<(String, Object)>) -> PyResult<Self> {
+    fn py_new(state: &python::State, data: Vec<Object>) -> PyResult<Self> {
         pyinterop::into_pyresult(Self::new(&state.config, data))
     }
     /// Number of objects
@@ -285,7 +331,7 @@ impl FileList {
     ///
     /// The list is a copy. Modifying the list will not change this FileList.
     #[pyo3(name = "get_all_objects")]
-    fn py_objects(&self) -> Vec<(String, Object)> {
+    fn py_objects(&self) -> Vec<Object> {
         self.data.clone()
     }
 
@@ -316,7 +362,7 @@ impl FileList {
     ///
     /// The returned object is a copy. To modify the FileList, use the mutater methods (`set_*` and `update_*`)
     #[pyo3(name = "ith_object")]
-    fn py_ith_object(&self, index: usize) -> PyResult<(String, Object)> {
+    fn py_ith_object(&self, index: usize) -> PyResult<Object> {
         let o = pyinterop::into_pyresult(cu::check!(
             self.get(index),
             "index out of bound for the list of objects: index={index}, length={}",
@@ -329,9 +375,9 @@ impl FileList {
     ///
     /// The returned object is a copy. To modify the FileList, use the mutater methods (`set_*` and `update_*`)
     #[pyo3(name = "object_from_offset")]
-    fn py_object_from_offset(&self, offset: u32) -> Option<(String, Object)> {
-        let (name, object) = self.object_from_offset(offset)?;
-        Some((name.to_string(), object.clone()))
+    fn py_object_from_offset(&self, offset: u32) -> Option<Object> {
+        let object = self.object_from_offset(offset)?;
+        Some(object.clone())
     }
 
     /// Search for the object with the name and return its data.
@@ -350,8 +396,8 @@ impl FileList {
             self.data.get_mut(index),
             "index out of bound for the list of objects: index={index}, length={len}"
         ))?;
-        o.1 = object;
-        self.data.sort_by_key(|(_, obj)| obj.offset());
+        *o = object;
+        self.data.sort_by_key(|obj| obj.offset());
         Ok(())
     }
 
@@ -363,30 +409,30 @@ impl FileList {
             self.data.get_mut(index),
             "index out of bound for the list of objects: index={index}, length={len}"
         ))?;
-        o.0 = name.to_string();
+        o.name = name.to_string();
         Ok(())
     }
 
     /// Set the data of the object with the given name
     #[pyo3(name = "set_object_by_name")]
     fn py_set_object_by_name(&mut self, name: &str, object: Object) -> PyResult<()> {
-        let (_, obj) = pyinterop::into_pyresult(cu::check!(
+        let obj = pyinterop::into_pyresult(cu::check!(
             self.object_from_name_mut(name),
             "cannot find object with name {name:?}"
         ))?;
         *obj = object;
-        self.data.sort_by_key(|(_, obj)| obj.offset());
+        self.data.sort_by_key(|obj| obj.offset());
         Ok(())
     }
 
     /// Set the new name of the object with the given name
     #[pyo3(name = "rename_object")]
     fn py_rename_object(&mut self, name: &str, new_name: &str) -> PyResult<()> {
-        let (name, _) = pyinterop::into_pyresult(cu::check!(
+        let o = pyinterop::into_pyresult(cu::check!(
             self.object_from_name_mut(name),
             "cannot find object with name {name:?}"
         ))?;
-        *name = new_name.to_string();
+        o.name = new_name.to_string();
         Ok(())
     }
 
@@ -403,11 +449,25 @@ impl FileList {
 #[display("<Object @ offset=0x{:08x}>", self.offset())]
 #[pyclass(from_py_object, str)]
 pub struct Object {
+    /// Name of the object (translation unit)
+    #[pyo3(get, set)]
+    #[serde(skip)] // in the file, it's the key of the outer mapping
+    pub name: String,
+
+    /// Non-colliding hash of the object, computed when loading the file list
+    ///
+    /// The hash is guaranteed to not collide with other objects loaded
+    /// from the same file list, but may not be perfectly stable when the list
+    /// of objects changes.
+    #[pyo3(get)]
+    #[serde(skip)] // computed at runtime
+    pub hash: u32,
+
     // -- Vecs are not #[pyo3(get)] to avoid foot-guns
     // since each time they are accessed, the whole vec is cloned to Python,
     // and modifying them in Python does not change the copy in the Rust object.
     /// List of function infos
-    #[serde(rename(serialize = ".text", deserialize = ".text"))]
+    #[serde(rename = ".text")]
     pub text_section: Vec<fl::Info>,
 }
 impl Object {
@@ -422,11 +482,13 @@ impl Object {
 #[pymethods]
 impl Object {
     /// Create a new object entry. The input data is not validated.
-    #[new] fn py_new(text_section: Vec<fl::Info>) -> PyResult<Self> {
+    #[new] fn py_new(name: String, text_section: Vec<fl::Info>) -> PyResult<Self> {
         if text_section.is_empty() {
             return pyinterop::into_pyresult(Err(cu::fmterr!("object entry must contain at least one function")));
         }
-        Ok(Self { text_section })
+        // hash is only meaningful when loaded from a file, not constructing raw
+        // in-memory objects
+        Ok(Self { name, hash: 0, text_section })
     }
     /// The start offset of the object in the original ELF
     #[getter(offset)] fn py_offset(&self) -> u32 { self.offset() }

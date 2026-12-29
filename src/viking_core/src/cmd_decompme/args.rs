@@ -68,6 +68,10 @@ pub struct Args {
     #[clap(short = 'y', long, conflicts_with = "dry_run")]
     pub no_confirm: bool,
 
+    /// Translation unit hint to disambiguate symbol names that exist in multiple TUs
+    #[clap(short = 'T', long)]
+    pub translation_unit: Option<String>,
+
     /// Name of the function to upload
     pub function_name: String,
 }

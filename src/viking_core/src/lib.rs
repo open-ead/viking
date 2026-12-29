@@ -67,10 +67,9 @@ mod cmd_progress;
 
 // === core stuff ===========================
 
-#[cfg(feature = "elf")]
-pub mod elf;
-
 pub mod fl;
+
+pub mod elf;
 
 // === low-level stuff ======================
 

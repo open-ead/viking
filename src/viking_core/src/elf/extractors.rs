@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
-use addr2line::LookupResult;
-use addr2line::fallible_iterator::FallibleIterator;
+// use addr2line::LookupResult;
+// use addr2line::fallible_iterator::FallibleIterator;
 use cu::pre::*;
 use goblin::elf::program_header::PT_LOAD;
 use goblin::elf::reloc::{R_AARCH64_GLOB_DAT, R_AARCH64_RELATIVE};
@@ -81,7 +81,7 @@ impl elf::OwnedElf {
         let strtab = self.symbol_string_table()?;
 
         for symbol in self.iter_useful_syms() {
-            if name == strtab.get_string(symbol.st_name) {
+            if name == strtab.get(symbol.st_name) {
                 return Ok(symbol);
             }
         }
@@ -90,7 +90,7 @@ impl elf::OwnedElf {
 
     /// Parse the symbol string table
     #[cu::context("failed to create the symbol string table")]
-    pub fn symbol_string_table(&self) -> cu::Result<elf::SymbolStringTable<'_>> {
+    pub fn symbol_string_table(&self) -> cu::Result<elf::Strtab<'_>> {
         let bytes = &*self.as_owner().1;
         for shdr in &self.section_headers {
             if shdr.sh_type == SHT_SYMTAB {
@@ -103,9 +103,7 @@ impl elf::OwnedElf {
 
                 let start = table_hdr.sh_offset as usize;
                 let end = start + table_hdr.sh_size as usize;
-                return Ok(elf::SymbolStringTable {
-                    bytes: &bytes[start..end],
-                });
+                return Ok(elf::Strtab::new(&bytes[start..end])?);
             }
         }
         cu::bail!("couldn't find symbol string table")
@@ -118,8 +116,7 @@ impl elf::OwnedElf {
         let strtab = self.symbol_string_table()?;
 
         for symbol in self.iter_useful_syms() {
-            map.entry(strtab.get_string(symbol.st_name))
-                .or_insert(symbol);
+            map.entry(strtab.get(symbol.st_name)).or_insert(symbol);
         }
         Ok(elf::SymbolTableByName::new(map))
     }
@@ -148,7 +145,7 @@ impl elf::OwnedElf {
 
         for symbol in self.iter_useful_syms() {
             map.entry(symbol.st_value)
-                .or_insert_with(|| strtab.get_string(symbol.st_name));
+                .or_insert_with(|| strtab.get(symbol.st_name));
         }
         Ok(map)
     }
@@ -252,32 +249,30 @@ impl elf::OwnedElf {
             code: self.get_elf_bytes(addr, size)?,
         })
     }
-    pub fn create_addr2line_ctx(&self) -> cu::Result<elf::Addr2LineContext> {
+    pub fn create_addr2line_ctx(&self) -> cu::Result<()> {
+        todo!()
         // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/elf.rs#L380
-        let data: &[u8] = &self.as_owner().1;
-        let file = addr2line::object::read::File::parse(data)?;
-        Ok(addr2line::Context::new(&file)?)
+        // let data: &[u8] = &self.as_owner().1;
+        // let file = addr2line::object::read::File::parse(data)?;
+        // Ok(addr2line::Context::new(&file)?)
     }
 
-    pub fn find_file_and_line_by_symbol(
-        &self,
-        ctx: &elf::Addr2LineContext,
-        sym: &str,
-    ) -> cu::Result<(String, u32)> {
-        // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/elf.rs#L386
-        let symbol = self.find_function_symbol_by_name(sym)?;
-
-        let LookupResult::Output(frames) = ctx.find_frames(symbol.st_value) else {
-            cu::bail!("unexpect LookupResult (maybe input elf has split dwarf?)");
-        };
-        let frames = cu::check!(frames, "failed to parse dwarf")?;
-        let frame = cu::check!(frames.last(), "no frame found")?;
-        let frame = cu::check!(frame, "frame is invalid")?;
-
-        // Grab the location of the last frame (we choose the last frame to ignore inline function frames).
-        let loc = frame.location.context("no location found")?;
-        let file = loc.file.context("no file found")?;
-        let line = loc.line.context("no line found")?;
-        Ok((file.to_string(), line))
+    pub fn find_file_and_line_by_symbol(&self, ctx: &(), sym: &str) -> cu::Result<(String, u32)> {
+        todo!()
+        // // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/elf.rs#L386
+        // let symbol = self.find_function_symbol_by_name(sym)?;
+        //
+        // let LookupResult::Output(frames) = ctx.find_frames(symbol.st_value) else {
+        //     cu::bail!("unexpect LookupResult (maybe input elf has split dwarf?)");
+        // };
+        // let frames = cu::check!(frames, "failed to parse dwarf")?;
+        // let frame = cu::check!(frames.last(), "no frame found")?;
+        // let frame = cu::check!(frame, "frame is invalid")?;
+        //
+        // // Grab the location of the last frame (we choose the last frame to ignore inline function frames).
+        // let loc = frame.location.context("no location found")?;
+        // let file = loc.file.context("no file found")?;
+        // let line = loc.line.context("no line found")?;
+        // Ok((file.to_string(), line))
     }
 }

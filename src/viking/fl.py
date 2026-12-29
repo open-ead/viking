@@ -74,7 +74,7 @@ def write_file_list_yml_at(file_list: FileList, path: str | Path) -> None:
     _core_fl.write_file_list_yml_at(file_list, str(path))
 
 
-def new_file_list(objects: Sequence[tuple[str, Object]]) -> FileList:
+def new_file_list(objects: Sequence[Object]) -> FileList:
     """Create a new instance of `FileList` using a list of in-memory objects. Use this factory function instead of constructing one
     directly, because the constructor depends on the Rust module state.
 

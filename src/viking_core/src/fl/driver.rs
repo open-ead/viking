@@ -61,7 +61,7 @@ pub fn write_file_list_csv(
 /// the config (assuming YAML format).
 pub fn write_file_list_yml(
     config: &Config,
-    data: &[(String, fl::Object)],
+    data: &[fl::Object],
     version: Option<&str>,
 ) -> cu::Result<()> {
     fl::write_file_list_yml_at(config.repo.file_list_with_version(version), data)

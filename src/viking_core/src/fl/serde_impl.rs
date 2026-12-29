@@ -1,17 +1,20 @@
 use std::borrow::Cow;
 use std::fmt::Write;
+use std::hash::{Hash, Hasher};
 use std::io::Cursor;
 
 use cu::pre::*;
 use rayon::prelude::*;
 use rustc_hash::FxHashSet;
+use rustc_hash::FxHasher;
 
 use crate::config::OBJECT_LEN_UPPER_BOUND;
 use crate::fl;
 use crate::ui;
 
 /// Parse the file list yml objects fast
-pub fn parse_file_list_yml_objects(bytes: &[u8]) -> cu::Result<Vec<(String, fl::Object)>> {
+pub fn parse_file_list_yml_objects(bytes: &[u8]) -> cu::Result<Vec<fl::Object>> {
+    let _profiler = ui::profiler!("file_list_load");
     // manually parse the span for each object, then parse the objects
     // parallely. We also assume UTF-8 to avoid check code point boundary
 
@@ -70,11 +73,12 @@ pub fn parse_file_list_yml_objects(bytes: &[u8]) -> cu::Result<Vec<(String, fl::
         .into_par_iter()
         .map(|(name, start_i, end_i)| {
             let object_bytes = &bytes[start_i..end_i];
-            let object = cu::check!(
+            let mut object = cu::check!(
                 yaml::read::<fl::Object>(Cursor::new(&object_bytes)),
                 "failed to parse file list object '{name}'"
             )?;
-            cu::Ok((name, object))
+            object.name = name;
+            cu::Ok(object)
         })
         .collect_into_vec(&mut object_results);
 
@@ -94,11 +98,29 @@ pub fn parse_file_list_yml_objects(bytes: &[u8]) -> cu::Result<Vec<(String, fl::
     if objects.len() != expected_len {
         cu::bail!("error parsing objects in the file list");
     }
+
+    // Compute non-colliding hashes for each object name, which other tools
+    // can use to distinguish symbols that are unique within their TU but not globally
     let mut names = FxHashSet::with_capacity_and_hasher(objects.len(), Default::default());
-    for (name, _) in &objects {
+    let mut hashes = FxHashSet::with_capacity_and_hasher(objects.len(), Default::default());
+    for object in &mut objects {
+        let name = &object.name;
         if !names.insert(name) {
             cu::bail!("duplicated object name in file list: {name}");
         }
+        let mut state = FxHasher::default();
+        name.hash(&mut state);
+        let mut hash = state.finish() as u32;
+        if !hashes.insert(hash) {
+            ui::warn!(
+                "hash collision for object {name}; the hash may change if the list of object names changes!"
+            );
+            while !hashes.insert(hash) {
+                name.hash(&mut state);
+                hash = state.finish() as u32;
+            }
+        }
+        object.hash = hash;
     }
 
     Ok(objects)
@@ -114,8 +136,8 @@ pub fn parse_file_list_yml_objects(bytes: &[u8]) -> cu::Result<Vec<(String, fl::
 impl fl::Object {
     /// Format into YAML file list writer
     pub fn fmt_file_list_yml<W: Write>(&self, mut out: W) -> std::fmt::Result {
-        let prefix = "  ";
-        writeln!(out, "{prefix}'.text':")?;
+        writeln!(out, "{}:", fl::quote_yaml_string_if_needed(&self.name))?;
+        writeln!(out, "  '.text':")?;
         for info in &self.text_section {
             info.fmt_file_list_yml(&mut out)?;
         }

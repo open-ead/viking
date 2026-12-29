@@ -30,25 +30,31 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
             (s.to_string(), None)
         }
         Some(function_name) => {
-            // we need to resolve the function name since it may not be a full mangled name
-            // even if it starts with _Z
-            let decomp_elf = elf::load_decomp_elf(config, version)?;
-            let file_list = fl::load_file_list(config, version)?;
-            let functions = file_list.info_list();
-            let decomp_symtab = decomp_elf.make_symbol_map_by_name()?;
+            let mut decomp = None;
+            let mut file_list = None;
+            rayon::scope(|scope| {
+                // safety: command is short-lived, please don't build at the same time
+                scope.spawn(|_| {
+                    decomp = Some(unsafe { elf::load_decomp_elf_mmap(config, version) })
+                });
+                scope.spawn(|_| file_list = Some(fl::load_file_list(config, version)));
+            });
+            let decomp = decomp.unwrap()?;
+            let file_list = file_list.unwrap()?;
 
-            let filtered_functions = decomp_symtab.filter_functions(functions);
-            let function_info = filtered_functions.interactive_fuzzy_select(
-                function_name,
-                "functions that exist in both the file list and the decomp elf",
+            let (info, sym) = file_list.interactive_select_elf_symbol(
+                &function_name,
+                config,
+                &decomp,
+                args.translation_unit.as_deref(),
             )?;
-            let function_name = function_info.name();
+            let function_name = info.name();
             eprintln!("{}", ui::format_symbol_name(function_name).bold());
 
             let source_file = match &args.source_file {
                 Some(s) => s.to_string(),
                 None => cu::check!(
-                    elf::deduce_source_file_from_debug_info(&decomp_elf, function_name),
+                    decomp.get_symbol_source_file(sym),
                     "please manually specify the source file with -s"
                 )?,
             };

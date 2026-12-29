@@ -138,8 +138,8 @@ class FileList:
 
     Quality should be a one letter status code according to [`Status`](fl::Status::from_char).
     """
-    def __new__(cls, /, state: State, data: Sequence[tuple[str, Object]]) -> FileList: ...
-    def get_all_objects(self, /) -> list[tuple[str, Object]]:
+    def __new__(cls, /, state: State, data: Sequence[Object]) -> FileList: ...
+    def get_all_objects(self, /) -> list[Object]:
         """Get a list of all objects and their name, sorted by offset.
 
         The list is a copy. Modifying the list will not change this FileList.
@@ -153,7 +153,7 @@ class FileList:
 
         To modify the FileList, use the mutater methods (`set_*` and `update_*`)
         """
-    def ith_object(self, /, index: int) -> tuple[str, Object]:
+    def ith_object(self, /, index: int) -> Object:
         """Get the name and data of the `i`-th object. Raises exception if index is out of bound.
 
         The returned object is a copy. To modify the FileList, use the mutater methods (`set_*` and `update_*`)
@@ -163,7 +163,7 @@ class FileList:
 
         The returned object is a copy. To modify the FileList, use the mutater methods (`set_*` and `update_*`)
         """
-    def object_from_offset(self, /, offset: int) -> tuple[str, Object] | None:
+    def object_from_offset(self, /, offset: int) -> Object | None:
         """Search for the object containing the offset and return its name and data.
 
         The returned object is a copy. To modify the FileList, use the mutater methods (`set_*` and `update_*`)
@@ -257,7 +257,7 @@ class Info:
 @final
 class Object:
     """One object entry in a YAML file list"""
-    def __new__(cls, /, text_section: Sequence[Info]) -> Object: ...
+    def __new__(cls, /, name: str, text_section: Sequence[Info]) -> Object: ...
     def __str__(self, /) -> str: ...
     def get_text_section(self, /) -> list[Info]:
         """Get the text section (list of function infos).
@@ -266,6 +266,20 @@ class Object:
         The underlying `Info`s will only be cloned on write. Modifying the returned list will not
         modify this `Object`. Use `set_text_section` for that.
         """
+    @property
+    def hash(self, /) -> int:
+        """Non-colliding hash of the object, computed when loading the file list
+
+        The hash is guaranteed to not collide with other objects loaded
+        from the same file list, but may not be perfectly stable when the list
+        of objects changes.
+        """
+    @property
+    def name(self, /) -> str:
+        """Name of the object (translation unit)"""
+    @name.setter
+    def name(self, /, value: str) -> None:
+        """Name of the object (translation unit)"""
     @property
     def offset(self, /) -> int:
         """The start offset of the object in the original ELF"""
