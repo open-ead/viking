@@ -24,3 +24,11 @@ macro_rules! warn_ {
 macro_rules! error {
     ($($arg:tt)*) => { viking::ui::print_error(&format!($($arg)*)) };
 }
+
+/// Macro for creating a `ui::Profiler`
+#[macro_export]
+macro_rules! profiler {
+    ($($label:tt)*) => {
+        viking::ui::Profiler::new(format!($($label)*))
+    }
+}

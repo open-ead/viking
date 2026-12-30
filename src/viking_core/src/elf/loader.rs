@@ -5,7 +5,7 @@ use goblin::elf::dynamic::DT_RELA;
 use goblin::elf::section_header::SHT_SYMTAB;
 use goblin::elf::{Dynamic, Elf, ProgramHeader, RelocSection, SectionHeader, Symtab};
 use goblin::strtab::Strtab;
-use memmap::MmapOptions;
+use memmap2::MmapOptions;
 use owning_ref::OwningHandle;
 
 use crate::config::Config;

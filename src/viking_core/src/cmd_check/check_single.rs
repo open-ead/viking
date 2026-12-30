@@ -20,6 +20,7 @@ pub fn run_check_single(
     mut file_list: fl::FileList,
     fn_to_check: &str,
     args: &Args,
+    root_profiler: &ui::Profiler,
 ) -> cu::Result<()> {
     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/tools/check.rs#L337
     let version = args.version();
@@ -58,7 +59,11 @@ pub fn run_check_single(
         eprintln!("{}\n{}", "mismatch".red().bold(), mismatch);
         should_show_diff = true;
     } else {
-        eprintln!("{}", "OK".green().bold());
+        if resolve_fn_to_check.resolved_interactively || should_show_diff {
+            eprintln!("{}", "OK".green().bold());
+        } else {
+            eprintln!("{} [{}ms]", "OK".green().bold(), root_profiler.current_ms());
+        }
     }
 
     if should_show_diff {
@@ -149,7 +154,7 @@ fn fuzzy_resolve_function(
         // an exact match is required in the file list
         if let Some(info) = functions.find_exact(query) {
             ui::note!("found exact match in {decomp_elf_desc}");
-            return Ok(FunctionToCheck::new(info, query.to_string()));
+            return Ok(FunctionToCheck::new(info, query.to_string(), false));
         }
         ui::print_error_with_detail(
             &format!(
@@ -201,7 +206,7 @@ fn fuzzy_resolve_function(
                 ui::note!(
                     "found single match in {decomp_elf_desc} with exact match in {file_list_desc}"
                 );
-                return Ok(FunctionToCheck::new(info, name));
+                return Ok(FunctionToCheck::new(info, name, false));
             }
             // fall back to expensive search by the query
             let file_list_candidates = functions.fuzzy_search(query, true);
@@ -224,7 +229,7 @@ fn fuzzy_resolve_function(
                         "found single match in {decomp_elf_desc} with single fuzzy match in {file_list_desc}"
                     );
                     let info = file_list_candidates.into_iter().next().unwrap();
-                    return Ok(FunctionToCheck::new(info, name));
+                    return Ok(FunctionToCheck::new(info, name, false));
                 }
                 x => {
                     if !ui::is_interactive() {
@@ -237,7 +242,7 @@ fn fuzzy_resolve_function(
                     ui::note!(
                         "found single match in {decomp_elf_desc} and manually resolved in {file_list_desc}"
                     );
-                    return Ok(FunctionToCheck::new(info, name));
+                    return Ok(FunctionToCheck::new(info, name, true));
                 }
             }
         }
@@ -284,7 +289,7 @@ fn fuzzy_resolve_function(
                             ui::note!(
                                 "found single match in {file_list_desc} and single fuzzy match in {decomp_elf_desc}"
                             );
-                            return Ok(FunctionToCheck::new(info, name));
+                            return Ok(FunctionToCheck::new(info, name, true));
                         }
                     }
                     // 1 match from file list and multiple matches from decomp elf, confirm if the
@@ -312,7 +317,7 @@ fn fuzzy_resolve_function(
                     ui::note!(
                         "found single match in {file_list_desc} and manually resolved in {decomp_elf_desc}"
                     );
-                    return Ok(FunctionToCheck::new(info, name));
+                    return Ok(FunctionToCheck::new(info, name, true));
                 }
                 num_file_list_candidates => {
                     // very ambiguous
@@ -341,7 +346,7 @@ fn fuzzy_resolve_function(
                             "decomp elf",
                         )?;
                         ui::print_note("manually resolved");
-                        return Ok(FunctionToCheck::new(info, name));
+                        return Ok(FunctionToCheck::new(info, name, true));
                     } else {
                         let (name, _) = decomp_symtab.interactive_select(
                             query,
@@ -355,7 +360,7 @@ fn fuzzy_resolve_function(
                             "file list",
                         )?;
                         ui::print_note("manually resolved");
-                        return Ok(FunctionToCheck::new(info, name));
+                        return Ok(FunctionToCheck::new(info, name, true));
                     }
                 }
             }
@@ -367,12 +372,14 @@ fn fuzzy_resolve_function(
 struct FunctionToCheck {
     info: fl::Info,
     name: String,
+    resolved_interactively: bool,
 }
 impl FunctionToCheck {
-    fn new(info: fl::Info, name: impl Into<String>) -> Self {
+    fn new(info: fl::Info, name: impl Into<String>, resolved_interactively: bool) -> Self {
         Self {
             info,
             name: name.into(),
+            resolved_interactively,
         }
     }
 }

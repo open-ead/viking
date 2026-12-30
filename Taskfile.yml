@@ -19,10 +19,16 @@ tasks:
       - task: py-bindgen
 
   run:
-    desc: Run the viking CLI (pass the args to viking after -- )
+    desc: Run the Python CLI (pass the args to viking after -- )
     cmds:
       - task: install-dev
       - uv run --no-sync viking {{.CLI_ARGS}}
+
+  run-prod:
+    desc: Run the Rust CLI (release mode) (pass the args to viking after -- )
+    cmds:
+      - task: build-cli
+      - target/release/viking {{.CLI_ARGS}}
 
   check:
     desc: Check code for issues

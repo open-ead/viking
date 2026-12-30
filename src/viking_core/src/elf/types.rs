@@ -6,7 +6,7 @@ use std::ops::Range;
 use colored::Colorize;
 use cu::pre::*;
 use goblin::elf::{Elf, Sym};
-use memmap::Mmap;
+use memmap2::Mmap;
 use owning_ref::OwningHandle;
 use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 use rustc_hash::FxHashMap;
