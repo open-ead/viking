@@ -93,6 +93,7 @@ raw_or_demangled_contains = _core.raw_or_demangled_contains
 # ======= compdb =======
 
 CompDbEntry = _core.CompDbEntry
+CompDbSrcToObjMap = dict[str, str]
 
 
 def load_compilation_database_entry(
@@ -107,3 +108,21 @@ def load_compilation_database_entry_at(
 ) -> CompDbEntry:
     """Efficently load a single entry from the compilation database from the given path, using the file as the key."""
     return _core.load_compilation_database_entry_at(str(path), source_file)
+
+
+def load_compilation_database_src_to_obj(
+    version: str | None = None,
+) -> CompDbSrcToObjMap:
+    """Load the mapping of source file paths to object file paths.
+
+    The output is the raw data read from the JSON compilation database. Source files or object files
+    may not actually exist if the compilation database is outdated. The object file also may not be
+    the current one linked into the target ELF, if it is compiled after the ELF was last
+    successfully linked.
+    """
+    return _core.load_compilation_database_src_to_obj(core_state, version)
+
+
+def load_compilation_database_src_to_obj_at(path: str | Path) -> CompDbSrcToObjMap:
+    """Like `load_compilation_database_src_to_obj`, but loads a specific `compile_commands.json` file"""
+    return _core.load_compilation_database_src_to_obj_at(str(path))

@@ -51,7 +51,7 @@ impl = ["pyinterop"]
 depends-on = ["config", "ui"]
 
 [layer.config]
-depends-on = ["pyinterop"]
+depends-on = ["pyinterop", "ui"]
 
 [layer.ui]
 depends-on = ["pyinterop", "demangle"]

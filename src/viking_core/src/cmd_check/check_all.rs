@@ -35,6 +35,7 @@ pub fn run_check_all(
     checker: &FunctionChecker,
     mut file_list: fl::FileList,
     args: &Args,
+    root_profiler: &ui::Profiler,
 ) -> cu::Result<()> {
     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/tools/check.rs#L421
     // REFERENCE=https://github.com/LynxDev2/nx-decomp-tools/blob/50b88fd5b043bdfd3af49b15f1d70be295c0e9ca/viking/src/tools/check.rs#L470
@@ -124,9 +125,12 @@ pub fn run_check_all(
     }
 
     if failed.get() {
-        cu::bail!("found at least one error");
+        cu::bail!(
+            "found at least one error [{}ms]",
+            root_profiler.current_ms()
+        );
     }
-    eprintln!("{}", "OK".green().bold());
+    eprintln!("{} [{}ms]", "OK".green().bold(), root_profiler.current_ms());
     Ok(())
 }
 

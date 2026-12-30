@@ -249,6 +249,24 @@ mod _core {
     }
 
     #[pyfunction]
+    pub fn load_compilation_database_src_to_obj(
+        state: State,
+        version: Option<&str>,
+    ) -> PyResult<crate::config::CompDbSrcToObjMap> {
+        pyinterop::into_pyresult(crate::config::load_compilation_database_src_to_obj(
+            &state.config,
+            version,
+        ))
+    }
+
+    #[pyfunction]
+    pub fn load_compilation_database_src_to_obj_at(
+        path: &str,
+    ) -> PyResult<crate::config::CompDbSrcToObjMap> {
+        pyinterop::into_pyresult(crate::config::load_compilation_database_src_to_obj_at(path))
+    }
+
+    #[pyfunction]
     pub fn load_compilation_database_entry(
         state: State,
         source_file: &str,

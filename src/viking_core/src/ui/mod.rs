@@ -12,6 +12,8 @@ mod tabular_fields;
 pub use tabular_fields::*;
 mod format;
 pub use format::*;
+mod profiler;
+pub use profiler::*;
 
 /// Check if the tool is running interactively
 #[pyfunction]
