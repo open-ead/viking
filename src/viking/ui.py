@@ -8,6 +8,7 @@ from ._core import _core_ui
 clear_terminal = _core_ui.clear_terminal
 format_symbol_name = _core_ui.format_symbol_name
 format_address = _core_ui.format_address
+wrap = _core_ui.wrap
 
 
 def confirm(prompt: typing.Any, default_value: bool = True, help: str | None = None):  # pyright: ignore[reportAny]

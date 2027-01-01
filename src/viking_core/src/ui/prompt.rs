@@ -19,7 +19,15 @@ pub fn interactive_select<'a, T, FnFormat: Fn(&T) -> String>(
     }
     ui::clear_terminal();
 
-    let formatted_options = options.iter().map(fn_format).collect();
+    let formatted_options = options
+        .iter()
+        .map(|item| {
+            let formatted = fn_format(item);
+            // each item is indented by 2 and wrapped, as the selection cursor is 2-char wide "> "
+            // trim so that the first line is unindented
+            ui::wrap(&formatted, "  ").to_string().trim().to_string()
+        })
+        .collect();
 
     init_inquire();
     let i = inquire::Select::new(prompt, formatted_options)
