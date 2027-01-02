@@ -3,6 +3,7 @@ use std::io::{StderrLock, Write};
 use colored::*;
 
 use crate::pyinterop::pre::*;
+use crate::ui;
 
 /// Print a message using the step formatting
 #[pyfunction]
@@ -106,10 +107,5 @@ fn print_error_locked(lock: &mut StderrLock, msg: &str) {
 
 fn print_detail_locked(lock: &mut StderrLock, msg: &str) {
     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/ui.rs#L52
-    writeln!(
-        lock,
-        "{}\n",
-        textwrap::indent(&msg.clear(), &"  │  ".bold().dimmed())
-    )
-    .unwrap();
+    writeln!(lock, "{}\n", ui::wrap(msg, "  |  "),).unwrap();
 }

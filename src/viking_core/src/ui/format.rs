@@ -4,6 +4,7 @@ use cu::pre::*;
 
 use crate::demangle;
 use crate::pyinterop::pre::*;
+use crate::ui::slop;
 
 /// Format a mangled symbol name for display. Show as `{demangled} ({mangled})`
 #[pyfunction]
@@ -20,6 +21,11 @@ pub fn format_symbol_name(name: &str) -> String {
 pub fn format_address(addr: u64) -> String {
     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/ui.rs#L42
     format!("{addr:#x}").green().to_string()
+}
+
+/// Wrap an input for display in terminal, prefixing each line with `indent`
+pub fn wrap<T: std::fmt::Display>(input: T, indent: &str) -> impl std::fmt::Display {
+    slop::WrapTerminalIndent(input, indent)
 }
 
 /// Human readable byte size, using SI units (1 KB = 1000 B).

@@ -233,6 +233,12 @@ mod _core {
         fn confirm(prompt: &str, default_value: bool, help: Option<&str>) -> PyResult<()> {
             pyinterop::into_pyresult(crate::ui::confirm(prompt, default_value, help))
         }
+
+        /// Wrap an input for display in terminal, prefixing each line with `indent`
+        #[pyfunction]
+        fn wrap(input: &str, indent: &str) -> String {
+            crate::ui::wrap(input, indent).to_string()
+        }
     }
 
     // ======= config =======

@@ -1,4 +1,4 @@
-__all__ = ["clear_terminal", "confirm", "format_address", "format_symbol_name", "is_interactive", "print_error", "print_error_with_detail", "print_note", "print_step", "print_warning", "print_warning_with_detail"]
+__all__ = ["clear_terminal", "confirm", "format_address", "format_symbol_name", "is_interactive", "print_error", "print_error_with_detail", "print_note", "print_step", "print_warning", "print_warning_with_detail", "wrap"]
 
 def clear_terminal() -> None:
     """Clear the terminal"""
@@ -39,3 +39,5 @@ def print_warning_with_detail(msg: str, detail: str) -> None:
       |  detail...
     ```
     """
+def wrap(input: str, indent: str) -> str:
+    """Wrap an input for display in terminal, prefixing each line with `indent`"""
