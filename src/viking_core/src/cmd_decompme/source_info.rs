@@ -3,7 +3,6 @@ use std::process::Command;
 use std::time::Instant;
 
 use clang::{Clang, Entity as ClangEntity, Index as ClangIndex};
-use colored::Colorize;
 use cu::pre::*;
 use tempfile::Builder as TempFileBuilder;
 
@@ -27,9 +26,9 @@ pub fn prepare_source_info(
     args: &Args,
     source_file: &str,
     function_info: &fl::Info,
+    symbol_name: &str,
 ) -> cu::Result<PreprocessedSource> {
     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/tools/decompme.rs#L497
-    ui::step!("found source file: {}", source_file.dimmed());
 
     let (entry, source_path) = {
         let source_file_abs = Path::new(source_file).normalize_exists()?;
@@ -92,7 +91,7 @@ pub fn prepare_source_info(
     let mut context = context_reducer::reduce(
         config,
         args,
-        function_info.name(),
+        symbol_name,
         &compiler,
         entry.directory.as_utf8()?,
         sysroot.as_deref(),
@@ -112,7 +111,7 @@ pub fn prepare_source_info(
         "// function name: {}\n\
             // original address: {:#x} \n\
             \n",
-        function_info.name(),
+        symbol_name,
         function_info.get_start(),
     );
 
@@ -134,7 +133,7 @@ pub fn prepare_source_info(
         );
     } else {
         ui::print_step("extracting target function from context... (-N to skip)");
-        match extract_function_from_source(&mut context, function_info.name()) {
+        match extract_function_from_source(&mut context, symbol_name) {
             Ok(function_source) => {
                 output_source.push_str(&function_source);
             }

@@ -2,12 +2,9 @@ use std::fmt::Write;
 use std::path::Path;
 
 use colored::Colorize;
-use goblin::elf::Sym;
-use goblin::elf64::sym::{STT_FILE, STT_NOTYPE, STT_OBJECT};
-use itertools::Itertools;
+use goblin::elf64::sym::STT_OBJECT;
 
 use cu::pre::*;
-use rustc_hash::FxHashSet;
 
 use crate::config::Config;
 use crate::demangle;
@@ -154,7 +151,7 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
         out += &tu_buf;
     }
 
-    // print!("{out}");
+    print!("{out}");
 
     Ok(())
 }

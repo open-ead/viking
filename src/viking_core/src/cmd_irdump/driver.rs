@@ -51,7 +51,7 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
 
             let source_file = match &args.source_file {
                 Some(s) => {
-                    ui::print_warning("source file specified from the command line");
+                    ui::print_note("source file specified from the command line");
                     eprintln!(
                         "{}",
                         ui::wrap(ui::SymbolNameFormat::new(function_name).file(s), "")

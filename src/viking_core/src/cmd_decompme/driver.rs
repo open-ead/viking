@@ -43,8 +43,6 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
         "a mangled name is required for decompme"
     )?;
 
-    // eprintln!("{}", ui::format_symbol_name(info.name()).bold());
-
     let original = elf::load_original_elf(config, version)?;
     let function = original.get_vm_bytes(info.offset, info.size)?;
 
@@ -131,28 +129,71 @@ fn create_source_info(
 ) -> cu::Result<PreprocessedSource> {
     let source_file = match &args.source_file {
         Some(s) => {
-            ui::note!("source file is specified, skipping automatic source deduction");
+            ui::print_note("source file specified from the command line");
             let path = Path::new(s);
             // normalize the source file path to match in compile_commands.json
-            Some(if path.is_absolute() {
+            let path = if path.is_absolute() {
                 // do not re-normalize if already absolute, to preserve links
                 s.to_string()
             } else {
                 path.normalize_exists()?.into_utf8()?
-            })
+            };
+            eprintln!(
+                "{}",
+                ui::wrap(ui::SymbolNameFormat::new(info.name()).file(&path), "")
+            );
+            Some(path)
         }
-        None => match decomp.get_symbol_source_file(sym) {
-            None => {
-                ui::warn!("failed to deduce source file!");
-                None
+        None => {
+            match decomp.get_symbol_source_location(sym) {
+                None => {
+                    eprintln!("{}", ui::wrap(ui::SymbolNameFormat::new(info.name()), ""));
+                    ui::warn!("failed to deduce source file!");
+                    None
+                }
+                Some((file, line)) => {
+                    eprintln!(
+                        "{}",
+                        ui::wrap(
+                            ui::SymbolNameFormat::new(info.name()).location(&file, line),
+                            ""
+                        )
+                    );
+                    if file.ends_with(".h") || file.ends_with(".hpp") {
+                        // if the symbol source is a header file, find the TU that actually
+                        // instantiates it
+                        match decomp.get_symbol_translation_unit(sym) {
+                            None => {
+                                ui::print_warning(
+                                    "the symbol is defined in a header and cannot determine the translation unit that instantiates it.",
+                                );
+                                Some(file)
+                            }
+                            Some(unit) => {
+                                ui::note!(
+                                    "the symbol is defined in a header; using the source of the translation unit that defines the symbol: {}",
+                                    unit.source.green()
+                                );
+                                Some(unit.source.to_string())
+                            }
+                        }
+                    } else {
+                        Some(file)
+                    }
+                }
             }
-            Some(x) => Some(x),
-        },
+        }
     };
     let source_info = match source_file {
         None => None,
         Some(source_file) => {
-            let info = source_info::prepare_source_info(config, args, &source_file, info);
+            let info = source_info::prepare_source_info(
+                config,
+                args,
+                &source_file,
+                info,
+                decomp.strtab().get(sym.st_name),
+            );
             match info {
                 Err(e) => {
                     ui::warn!("{e:?}");
@@ -162,33 +203,33 @@ fn create_source_info(
             }
         }
     };
-    todo!()
 
-    // let source_info = match source_info {
-    //     Some(x) => x,
-    //     None => {
-    //         println!();
-    //         if args.source_file.is_some() {
-    //             ui::warn!(
-    //                 "failed to get the context from the source file specified in args - is that the correct cpp file?\n",
-    //             );
-    //         } else {
-    //             ui::note!(
-    //                 "failed to get the context from the inferred source file, consider passing -s [.cpp source] to manually specify a source file.\n",
-    //             );
-    //         }
-    //         // Without the source context, the context needs to be manually
-    //         // filled once uploaded. Confirm if that's what the user wants
-    //         ui::confirm(
-    //             "Continue without source/context?",
-    //             false,
-    //             Some(
-    //                 "You will have to manually run the preprocessor and fill in the source/context on decomp.me",
-    //             ),
-    //         )?;
-    //         // empty source/context info
-    //         Default::default()
-    //     }
-    // };
-    // Ok(source_info)
+    let source_info = match source_info {
+        Some(x) => x,
+        None => {
+            println!();
+            if args.source_file.is_some() {
+                ui::warn!(
+                    "failed to get the context from the source file specified in args - is that the correct cpp file?\n",
+                );
+            } else {
+                ui::note!(
+                    "failed to get the context from the inferred source file, consider passing -s [.cpp source] to manually specify a source file.\n",
+                );
+            }
+            // Without the source context, the context needs to be manually
+            // filled once uploaded. Confirm if that's what the user wants
+            ui::confirm(
+                "Continue without source/context?",
+                None,
+                false,
+                Some(
+                    "You will have to manually run the preprocessor and fill in the source/context on decomp.me",
+                ),
+            )?;
+            // empty source/context info
+            Default::default()
+        }
+    };
+    Ok(source_info)
 }
