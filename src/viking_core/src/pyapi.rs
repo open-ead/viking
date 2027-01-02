@@ -224,14 +224,21 @@ mod _core {
         use super::*;
         #[pymodule_export]
         use crate::ui::{
-            clear_terminal, format_address, format_symbol_name, is_interactive, print_error,
-            print_error_with_detail, print_note, print_step, print_warning,
-            print_warning_with_detail,
+            clear_terminal, format_address, is_interactive, print_error, print_error_with_detail,
+            print_note, print_step, print_warning, print_warning_with_detail,
         };
+
+        /// Format a symbol:
+        /// - as `demangled (mangled)` if the symbol is mangled
+        /// - as `name` if the symbol cannot be demangled
+        #[pyfunction]
+        fn format_symbol_name(name: &str) -> String {
+            crate::ui::SymbolNameFormat::new(name).to_string()
+        }
 
         #[pyfunction]
         fn confirm(prompt: &str, default_value: bool, help: Option<&str>) -> PyResult<()> {
-            pyinterop::into_pyresult(crate::ui::confirm(prompt, default_value, help))
+            pyinterop::into_pyresult(crate::ui::confirm(prompt, None, default_value, help))
         }
 
         /// Wrap an input for display in terminal, prefixing each line with `indent`

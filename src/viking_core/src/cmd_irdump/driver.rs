@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::process::Command;
 
-use colored::Colorize;
 use cu::pre::*;
 
 use crate::config::{self, Config};
@@ -49,14 +48,30 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
                 args.translation_unit.as_deref(),
             )?;
             let function_name = info.name();
-            eprintln!("{}", ui::format_symbol_name(function_name).bold());
 
             let source_file = match &args.source_file {
-                Some(s) => s.to_string(),
-                None => cu::check!(
-                    decomp.get_symbol_source_file(sym),
-                    "please manually specify the source file with -s"
-                )?,
+                Some(s) => {
+                    ui::print_warning("source file specified from the command line");
+                    eprintln!(
+                        "{}",
+                        ui::wrap(ui::SymbolNameFormat::new(function_name).file(s), "")
+                    );
+                    s.to_string()
+                }
+                None => {
+                    let (file, line) = cu::check!(
+                        decomp.get_symbol_source_location(sym),
+                        "please manually specify the source file with -s"
+                    )?;
+                    eprintln!(
+                        "{}",
+                        ui::wrap(
+                            ui::SymbolNameFormat::new(function_name).location(&file, line),
+                            ""
+                        )
+                    );
+                    file
+                }
             };
 
             let function_name = if args.full {

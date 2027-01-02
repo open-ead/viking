@@ -110,10 +110,10 @@ pub fn run_upload(
             ui::ByteFormat(request_json.len() as u32)
         );
         ui::note!("try reducing the context more with -R2; -Rhelp for more information",);
-        ui::confirm("Upload anyway?", false, prompt_hint)?;
+        ui::confirm("Upload anyway?", None, false, prompt_hint)?;
     } else {
         if !args.no_confirm {
-            ui::confirm("Upload?", true, prompt_hint)?;
+            ui::confirm("Upload?", None, true, prompt_hint)?;
         }
     }
 

@@ -204,10 +204,10 @@ def generate_cargo_toml(check: bool) -> int:
     cmd_section_end = None
     for i in range(cmd_all_start + 1, len(original_lines)):
         line = original_lines[i].strip()
-        if line.startswith("["):
+        if line.startswith(("[", "#")):
             cmd_section_end = i
             break
-        if line.endswith("= [") and not line.startswith("cmd-"):
+        if line.endswith(("= [", "= []")) and not line.startswith("cmd-"):
             cmd_section_end = i
             break
     if cmd_section_end is None:

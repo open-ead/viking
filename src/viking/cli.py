@@ -109,7 +109,7 @@ def decompme(args: list[str]) -> typing.NoReturn:
 
 
 def listsym(args: list[str]) -> typing.NoReturn:
-    """Print symbols in the output ELF."""
+    """Print symbols in the decompiled ELF and objects"""
     from ._core import _core_cmd_listsym
     from .core import core_state
 

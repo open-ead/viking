@@ -95,7 +95,7 @@ fn print_multicall_help() {
     eprintln!("Available commands:");
     eprintln!("  check       Checks if the compiled bytecode of a function matches the assembly found within the game elf.");
     eprintln!("  decompme    Upload a function to decomp.me.");
-    eprintln!("  listsym     Print symbols in the output ELF.");
+    eprintln!("  listsym     Print symbols in the decompiled ELF and objects");
     eprintln!("  progress    Show decompilation progress");
     eprintln!("  irdump      Dump the LLVM IR of a function");
 }

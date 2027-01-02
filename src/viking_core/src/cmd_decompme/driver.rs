@@ -43,7 +43,7 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
         "a mangled name is required for decompme"
     )?;
 
-    eprintln!("{}", ui::format_symbol_name(info.name()).bold());
+    // eprintln!("{}", ui::format_symbol_name(info.name()).bold());
 
     let original = elf::load_original_elf(config, version)?;
     let function = original.get_vm_bytes(info.offset, info.size)?;
@@ -162,32 +162,33 @@ fn create_source_info(
             }
         }
     };
+    todo!()
 
-    let source_info = match source_info {
-        Some(x) => x,
-        None => {
-            println!();
-            if args.source_file.is_some() {
-                ui::warn!(
-                    "failed to get the context from the source file specified in args - is that the correct cpp file?\n",
-                );
-            } else {
-                ui::note!(
-                    "failed to get the context from the inferred source file, consider passing -s [.cpp source] to manually specify a source file.\n",
-                );
-            }
-            // Without the source context, the context needs to be manually
-            // filled once uploaded. Confirm if that's what the user wants
-            ui::confirm(
-                "Continue without source/context?",
-                false,
-                Some(
-                    "You will have to manually run the preprocessor and fill in the source/context on decomp.me",
-                ),
-            )?;
-            // empty source/context info
-            Default::default()
-        }
-    };
-    Ok(source_info)
+    // let source_info = match source_info {
+    //     Some(x) => x,
+    //     None => {
+    //         println!();
+    //         if args.source_file.is_some() {
+    //             ui::warn!(
+    //                 "failed to get the context from the source file specified in args - is that the correct cpp file?\n",
+    //             );
+    //         } else {
+    //             ui::note!(
+    //                 "failed to get the context from the inferred source file, consider passing -s [.cpp source] to manually specify a source file.\n",
+    //             );
+    //         }
+    //         // Without the source context, the context needs to be manually
+    //         // filled once uploaded. Confirm if that's what the user wants
+    //         ui::confirm(
+    //             "Continue without source/context?",
+    //             false,
+    //             Some(
+    //                 "You will have to manually run the preprocessor and fill in the source/context on decomp.me",
+    //             ),
+    //         )?;
+    //         // empty source/context info
+    //         Default::default()
+    //     }
+    // };
+    // Ok(source_info)
 }

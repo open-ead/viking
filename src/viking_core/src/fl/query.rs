@@ -2,7 +2,6 @@ use std::path::Path;
 
 use colored::Colorize;
 use cu::pre::*;
-use rayon::prelude::*;
 
 use crate::config::Config;
 use crate::elf;
@@ -135,12 +134,15 @@ impl fl::FileList {
             return Ok((info, sym));
         }
 
-        let prompt = format!(
-            "cannot determine the TU for {}: the file list claims {}, but only the following TUs in the decomp elf contains the symbol, please select one:",
-            ui::format_symbol_name(info.name()),
-            object.name.dimmed(),
+        let prompt = "please select the translation unit to use";
+        let prompt_detail = format!(
+            "the {} claims {} is in {}\nbut only the following TUs contain the symbol in the {}",
+            "file list".red(),
+            ui::SymbolNameFormat::new(info.name()),
+            object.name.green(),
+            "decomp elf".red()
         );
-        let sym = ui::interactive_select(&prompt, &syms, |z| {
+        let sym = ui::interactive_select(&prompt, Some(&prompt_detail), &syms, |z| {
             match decomp.get_symbol_translation_unit(z) {
                 None => "<unknown translation unit>".red().to_string(),
                 Some(unit) => {
@@ -149,8 +151,6 @@ impl fl::FileList {
                 }
             }
         })?;
-        // unwrap: interactive_select only returns None if the input is empty
-        let sym = *sym.unwrap();
 
         Ok((info, sym))
     }
@@ -166,6 +166,9 @@ impl fl::FileList {
         description: &str,
     ) -> cu::Result<fl::Info> {
         // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/ui.rs#L71
+        if candidates.is_empty() {
+            cu::bail!("no match for {query:?} in {}", description.red());
+        }
         let match_word = if candidates.len() == 1 {
             "match"
         } else {
@@ -177,23 +180,16 @@ impl fl::FileList {
             description.red(),
             candidates.len()
         );
-        let selected = ui::interactive_select(&prompt, candidates, |info| {
+        let selected = ui::interactive_select(&prompt, None, candidates, |info| {
             match self.object_from_info(info) {
-                None => ui::format_symbol_name(info.name()),
-                Some(object) => ui::format_symbol_name_file_line(info.name(), &object.name, 0),
+                Some(object) => ui::SymbolNameFormat::new(info.name()).file(&object.name),
+                None => ui::SymbolNameFormat::new(info.name()),
             }
-        });
-        let selected = cu::check!(
-            selected,
-            "failed to select a function from ambiguous query '{query}'"
-        )?;
-        match selected {
-            None => cu::bail!(
-                "no match for {} in {}",
-                ui::format_symbol_name(query),
-                description.red()
-            ),
-            Some(info) => Ok(info.clone()),
-        }
+            .color(false)
+            .dim(true)
+            // rust can't infer lifetime properly, format it to string
+            .to_string()
+        })?;
+        Ok(selected.clone())
     }
 }

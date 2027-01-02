@@ -1,3 +1,5 @@
+use std::fmt::{self, Display};
+
 use colored::Colorize;
 
 use cu::pre::*;
@@ -7,35 +9,96 @@ use crate::pyinterop::pre::*;
 use crate::ui::slop;
 
 /// Format a mangled symbol name for display. Show as `{demangled} ({mangled})`
-#[pyfunction]
-pub fn format_symbol_name(name: &str) -> String {
-    // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/ui.rs#L36
-    match demangle::demangle_str(name) {
-        Ok(demangled) => format!("{} ({})", demangled.blue(), name.blue().dimmed()),
-        Err(_) => name.blue().to_string(),
+pub struct SymbolNameFormat<'a, 'b> {
+    name: &'a str,
+    color: bool,
+    dim: bool,
+    file: Option<&'b str>,
+    line: Option<u32>,
+}
+impl<'a> SymbolNameFormat<'a, 'static> {
+    pub fn new(name: &'a str) -> Self {
+        Self {
+            name,
+            color: true,
+            dim: true,
+            file: None,
+            line: None,
+        }
     }
 }
-/// Format a mangled symbol name for display. Show as `{demangled} ({mangled})`
-#[pyfunction]
-pub fn format_symbol_name_file_line_opt(name: &str, location: Option<(&str, u32)>) -> String {
-    match location {
-        Some((file, line)) => format_symbol_name_file_line(name, file, line),
-        None => format_symbol_name(name),
+impl<'a> SymbolNameFormat<'a, '_> {
+    /// Set if the format should contain color codes
+    pub fn color(mut self, color: bool) -> Self {
+        self.color = color;
+        self.dim = color;
+        self
+    }
+    /// Set if the format should dim extra information
+    pub fn dim(mut self, dim: bool) -> Self {
+        self.dim = dim;
+        self
+    }
+    /// Set the source location
+    pub fn location<'b>(self, file: &'b str, line: u32) -> SymbolNameFormat<'a, 'b> {
+        SymbolNameFormat {
+            name: self.name,
+            color: self.color,
+            dim: self.dim,
+            file: Some(file),
+            line: Some(line),
+        }
+    }
+    /// Set the source file without line number
+    pub fn file<'b>(self, file: &'b str) -> SymbolNameFormat<'a, 'b> {
+        SymbolNameFormat {
+            name: self.name,
+            color: self.color,
+            dim: self.dim,
+            file: Some(file),
+            line: self.line,
+        }
     }
 }
-
-/// Format a mangled symbol name for display. Show as `{demangled} ({mangled})`
-#[pyfunction]
-pub fn format_symbol_name_file_line(name: &str, file: &str, line: u32) -> String {
-    if line == 0 {
-        format!("{} {}", format_symbol_name(name), file.dimmed())
-    } else {
-        format!(
-            "{} {}:{}",
-            format_symbol_name(name),
-            file.dimmed(),
-            line.to_string().dimmed()
-        )
+impl Display for SymbolNameFormat<'_, '_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match demangle::demangle_str(self.name) {
+            Ok(demangled) => {
+                if self.color {
+                    write!(f, "{} ({})", demangled.blue(), self.name.blue().dimmed())?;
+                } else if self.dim {
+                    write!(f, "{} ({})", demangled, self.name.dimmed())?;
+                } else {
+                    write!(f, "{} ({})", demangled, self.name)?;
+                }
+            }
+            Err(_) => {
+                if self.color {
+                    write!(f, "{}", self.name.blue())?;
+                } else {
+                    write!(f, "{}", self.name)?;
+                }
+            }
+        }
+        if let Some(file) = self.file {
+            if self.color {
+                write!(f, " {}", file.green())?;
+            } else if self.dim {
+                write!(f, " {}", file.dimmed())?;
+            } else {
+                write!(f, " {file}")?;
+            }
+            if let Some(line) = self.line {
+                if self.color {
+                    write!(f, "{}", format!(":{line}").green())?;
+                } else if self.dim {
+                    write!(f, "{}", format!(":{line}").dimmed())?;
+                } else {
+                    write!(f, ":{line}")?;
+                }
+            }
+        }
+        Ok(())
     }
 }
 

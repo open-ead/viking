@@ -13,26 +13,27 @@ pub struct ReferenceDiff {
 
 impl std::fmt::Display for ReferenceDiff {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/checks.rs#L109
-        writeln!(f,
-            "incorrect reference; expected to see {ref} {ref_name}",
-            ref=ui::format_address(self.referenced_symbol),
-            ref_name=ui::format_symbol_name(&self.expected_symbol_name),
-        )?;
-        writeln!(
-            f,
-            "--> decomp source code is referencing {actual} {actual_name}",
-            actual = ui::format_address(self.actual_ref_in_decomp),
-            actual_name = ui::format_symbol_name(&self.actual_symbol_name),
-        )?;
-        if let Some(expected) = self.expected_ref_in_decomp {
-            writeln!(
-                f,
-                "--> expected to see {expected} to match original code",
-                expected = ui::format_address(expected),
-            )?;
-        }
-        Ok(())
+        todo!()
+        // // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/checks.rs#L109
+        // writeln!(f,
+        //     "incorrect reference; expected to see {ref} {ref_name}",
+        //     ref=ui::format_address(self.referenced_symbol),
+        //     ref_name=ui::format_symbol_name(&self.expected_symbol_name),
+        // )?;
+        // writeln!(
+        //     f,
+        //     "--> decomp source code is referencing {actual} {actual_name}",
+        //     actual = ui::format_address(self.actual_ref_in_decomp),
+        //     actual_name = ui::format_symbol_name(&self.actual_symbol_name),
+        // )?;
+        // if let Some(expected) = self.expected_ref_in_decomp {
+        //     writeln!(
+        //         f,
+        //         "--> expected to see {expected} to match original code",
+        //         expected = ui::format_address(expected),
+        //     )?;
+        // }
+        // Ok(())
     }
 }
 
