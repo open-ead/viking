@@ -46,7 +46,6 @@ pyo3 = { version = "0.28.2", features = ["extension-module", "abi3-py314", "expe
 bad64 = { version = "0.9.0", optional = true } # todo: unmaintained
 capstone = { git = "https://github.com/leoetlino/capstone-rs", rev = "f5aa278e1982bca86a67ac8b8550ab1dd70f7d9d", optional = true }
 clang = { version = "2.0.0", features = ["runtime", "clang_10_0"], optional = true }
-lazy-init = { version = "0.5.0", optional = true }
 reqwest = { version = "0.13.6", default-features = false, features = ["http2", "blocking", "json", "rustls"], optional = true }
 tempfile = { version = "3.20.0", optional = true }
 strum = { version = "0.28.0", features = ["derive"], optional = true }
@@ -68,7 +67,6 @@ cmd-all = [ "cmd-check", "cmd-decompme", "cmd-listsym", "cmd-progress", "cmd-ird
 cmd-check = [
     "cu/cli",
     "dep:capstone",
-    "dep:lazy-init",
 ]
 cmd-decompme = [
     "cu/cli",

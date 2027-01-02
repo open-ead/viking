@@ -11,11 +11,11 @@ use crate::ui;
 
 use crate::cmd_check::check_util;
 use crate::cmd_check::types::Mismatch;
-use crate::cmd_check::{Args, FunctionChecker};
+use crate::cmd_check::{Args, Checker};
 
 pub fn run_check_single(
     config: &Config,
-    checker: &FunctionChecker,
+    checker: &Checker,
     all_functions: &fl::InfoList,
     mut file_list: fl::FileList,
     fn_to_check: &str,
@@ -458,7 +458,7 @@ fn rediff_function_after_differ(
     )?;
 
     // Invoke the checker again.
-    let checker = FunctionChecker::new(
+    let checker = Checker::new(
         config,
         orig_fn.owner_elf,
         &decomp_elf,

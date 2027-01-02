@@ -12,6 +12,9 @@
 mod driver;
 pub use driver::*;
 
+mod base_types;
+pub use base_types::*;
+
 /// Select or resolve, interactively if needed, function info from query strings
 mod query;
 pub use query::*;

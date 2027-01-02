@@ -5,11 +5,13 @@ use cu::pre::*;
 use rustc_hash::FxHashMap;
 
 use crate::config::Config;
+use crate::elf;
 use crate::fl;
 use crate::pyinterop::pre::*;
 #[cfg(feature = "python")]
 use crate::python;
 use crate::ui;
+
 /// Load the data symbols CSVs from the specified paths
 ///
 /// The data symbols CSVs should not have a header
@@ -203,6 +205,27 @@ impl DataSymbolMap {
         }
 
         Ok(())
+    }
+
+    /// Populate size field according to the symbol data in the ELF.
+    /// Note that sizes are not checked against current values.
+    pub fn hydrate_sizes<E: elf::StableDeref>(&mut self, elf: &elf::ElfInfo<E>) {
+        // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/checks.rs#L34
+        for sym in &mut self.symbols {
+            let z = elf.get_symbols_by_name(&sym.name);
+            if z.len() > 1 {
+                ui::warn!(
+                    "found more than one data symbol with name {} in the decomp elf, likely because they are in different TUs. TODO - future file list format will track data symbols by TU",
+                    ui::SymbolNameFormat::new(&sym.name)
+                );
+                continue;
+            }
+            let Some(z) = z.first() else {
+                continue;
+            };
+            assert!(z.st_size <= u32::MAX as u64);
+            sym.size = z.st_size as u32;
+        }
     }
 
     /// Search for a data symbol whose address range contains `offset`.

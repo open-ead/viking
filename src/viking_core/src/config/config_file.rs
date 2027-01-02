@@ -416,6 +416,7 @@ pub struct ConfigCheckMismatch {
     /// asm_differ options
     #[pyo3(get)]
     pub asm_differ: ConfigCheckMismatchAsmDiffer,
+
     /// Treat the object paths in the YAML file list as relative to one of
     /// these paths (relative to project root). If not specified or empty,
     /// the object paths should be treated as relative to the project root
@@ -431,6 +432,7 @@ pub struct ConfigCheckMismatch {
     #[pyo3(get)]
     #[serde(default)]
     pub file_list_object_path_relative_to: Vec<String>,
+
     /// Skip the "object checks" for object names starting with these prefixes.
     ///
     /// "object checks" are checks other than the asm-matching check, such as
@@ -438,16 +440,6 @@ pub struct ConfigCheckMismatch {
     #[pyo3(get)]
     #[serde(default)]
     pub no_object_check_for: Vec<String>,
-    /// Check function call targets even when the branch target is in the PLT
-    /// section
-    #[pyo3(get)]
-    #[serde(default = "ConfigCheckMismatch::default_check_unimplemented_references")]
-    pub check_unimplemented_references: bool,
-}
-impl ConfigCheckMismatch {
-    fn default_check_unimplemented_references() -> bool {
-        true
-    }
 }
 
 /// Options for calling `asm-differ`

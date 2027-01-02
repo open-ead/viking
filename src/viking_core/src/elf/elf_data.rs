@@ -1,4 +1,6 @@
+use std::borrow::Cow;
 use std::ops::Range;
+use std::path::Path;
 
 use cu::pre::*;
 
@@ -8,6 +10,7 @@ use goblin::elf::sym::Symtab;
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
+use crate::config::Config;
 use crate::elf;
 
 /// Table for mapping name to symbol information
@@ -62,6 +65,20 @@ pub struct TranslationUnit<'elf> {
     pub files: Vec<SourceFile<'elf>>,
     /// Symbols in this TU, sorted by address
     pub syms: Vec<elf::Sym>,
+}
+impl<'elf> TranslationUnit<'elf> {
+    pub fn source_path(&self) -> &'elf Path {
+        self.source.as_ref()
+    }
+    pub fn rel_source_path(&self, config: &Config) -> Cow<'elf, Path> {
+        self.rel_source_path_to(&config.repo.root_path)
+    }
+    pub fn rel_source_path_display(&self, config: &Config) -> String {
+        self.rel_source_path(config).to_string_lossy().into_owned()
+    }
+    pub fn rel_source_path_to(&self, root: impl AsRef<Path>) -> Cow<'elf, Path> {
+        self.source_path().try_to_rel_from(root)
+    }
 }
 
 /// File in the line table of a unit
@@ -133,10 +150,15 @@ impl Got {
         }
         Ok(Self(map))
     }
+
+    /// Get the symbol address from the address of its GOT entry
+    pub fn get(&self, got_offset: u32) -> Option<u32> {
+        self.0.get(&got_offset).copied()
+    }
 }
 
 /// A range of bytes of a symbol in the ELF based on virtual address
-#[derive(Deref)]
+#[derive(Clone, Copy, Deref)]
 pub struct VBytes<'elf> {
     /// The bytes that make up the code for this function.
     #[deref]

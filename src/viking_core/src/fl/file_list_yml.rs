@@ -196,6 +196,15 @@ impl FileList {
         Ok(())
     }
 
+    /// Create a map of symbol offset to [`Info`](fl::Info)
+    pub fn make_addr_map(&self) -> fl::InfoAddrMap {
+        // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/functions.rs#L221
+        self.info_list()
+            .iter()
+            .map(|info| (info.offset, info.clone()))
+            .collect()
+    }
+
     /// Search for the object whose name matches the input
     pub fn object_from_name(&self, name: &str) -> Option<&Object> {
         let object = self.data.iter().find(|obj| obj.name == name)?;

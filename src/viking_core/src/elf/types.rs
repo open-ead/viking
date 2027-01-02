@@ -23,24 +23,6 @@ pub struct OwnedElf {
 #[derive(Constructor, Deref)]
 pub struct SymbolTableByName<'a>(HashMap<&'a str, Sym>);
 impl<'a> SymbolTableByName<'a> {
-    /// Filter the data symbol map to only what's defined in the ELF, and populate the `size`
-    /// field.
-    ///
-    /// Note that sizes are not checked against current values.
-    pub fn hydrate_data_symbols(&self, map: &fl::DataSymbolMap) -> fl::DataSymbolMap {
-        // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/checks.rs#L34
-        let symbols = map.as_slice().iter().filter_map(|data_sym| {
-            self.get(data_sym.name.as_str()).map(|sym| {
-                let mut new_data_sym = data_sym.clone();
-                assert!(sym.st_size <= u32::MAX as u64);
-                new_data_sym.size = sym.st_size as u32;
-                new_data_sym
-            })
-        });
-        // unchecked: since the original copy is sorted, filtering
-        // keeps it sorted
-        fl::DataSymbolMap::new_unchecked(symbols.collect())
-    }
 
     /// Filter a list of functions to only functions that appear in the symbol table
     pub fn filter_functions(&self, info_list: &fl::InfoList) -> fl::InfoList {

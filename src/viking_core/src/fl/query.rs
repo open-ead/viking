@@ -58,15 +58,7 @@ impl fl::FileList {
         };
 
         // match the selected with an ELF symbol
-        let syms = {
-            let mut matched_syms = vec![];
-            for name in info.names() {
-                let syms = decomp.get_symbols_by_name(name);
-                matched_syms.extend(syms);
-            }
-            decomp.dedupe_symbols(&mut matched_syms);
-            matched_syms
-        };
+        let syms = decomp.get_symbols_by_names(info.names());
         let sym = cu::check!(
             syms.first(),
             "unexpected: should find the symbol since functions were filtered"
@@ -145,10 +137,7 @@ impl fl::FileList {
         let sym = ui::interactive_select(&prompt, Some(&prompt_detail), &syms, |z| {
             match decomp.get_symbol_translation_unit(z) {
                 None => "<unknown translation unit>".red().to_string(),
-                Some(unit) => {
-                    let rel_path = Path::new(unit.source).try_to_rel_from(&config.repo.root_path);
-                    rel_path.to_string_lossy().into_owned()
-                }
+                Some(unit) => unit.rel_source_path(config).to_string_lossy().into_owned(),
             }
         })?;
 

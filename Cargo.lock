@@ -1181,12 +1181,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lazy-init"
-version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f40963626ac12dcaf92afc15e4c3db624858c92fd9f8ba2125eaada3ac2706f"
-
-[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2544,7 +2538,6 @@ dependencies = [
  "inquire",
  "itertools 0.15.0",
  "json_compilation_db",
- "lazy-init",
  "memmap2",
  "mimalloc",
  "owning_ref",

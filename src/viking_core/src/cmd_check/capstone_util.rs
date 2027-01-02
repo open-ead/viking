@@ -19,6 +19,24 @@ pub fn map_pair<'a, T, R, F: FnMut(&'a T) -> R>(pair: &'a (T, T), f: F) -> (R, R
     map_two(&pair.0, &pair.1, f)
 }
 
+macro_rules! map_ops {
+    ($ops:ident [ $idx:expr ] . $as_type:ident ()) => {
+        $crate::cmd_check::capstone_util::map_pair(&$ops, |op| {
+            cs::arch::arm64::Arm64Operand::from(&op[$idx])
+                .op_type
+                .$as_type()
+        })
+    };
+    ($ops:ident [ $idx:expr ] . $as_type:ident () as $num_type:ty) => {
+        $crate::cmd_check::capstone_util::map_pair(&$ops, |op| {
+            cs::arch::arm64::Arm64Operand::from(&op[$idx])
+                .op_type
+                .$as_type() as $num_type
+        })
+    };
+}
+pub(crate) use map_ops;
+
 #[inline]
 pub fn try_map_two<'a, T, R, F: FnMut(&'a T) -> Result<R, cs::Error>>(
     x: &'a T,

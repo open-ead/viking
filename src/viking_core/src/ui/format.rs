@@ -102,15 +102,61 @@ impl Display for SymbolNameFormat<'_, '_> {
     }
 }
 
-/// Format an address for display
-#[pyfunction]
-pub fn format_address(addr: u64) -> String {
-    // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/ui.rs#L42
-    format!("{addr:#x}").green().to_string()
+pub struct Addr32Format {
+    addr: u32,
+    color: bool,
+}
+impl Addr32Format {
+    pub fn new(addr: u32) -> Self {
+        Self { addr, color: true }
+    }
+    pub fn color(mut self, color: bool) -> Self {
+        self.color = color;
+        self
+    }
+}
+impl Display for Addr32Format {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.color {
+            write!(f, "{}", format!("0x{:08x}", self.addr).green())
+        } else {
+            write!(f, "0x{:08x}", self.addr)
+        }
+    }
+}
+pub struct Addr64Format {
+    addr: u64,
+    color: bool,
+}
+impl Addr64Format {
+    pub fn new(addr: u64) -> Self {
+        Self { addr, color: true }
+    }
+    pub fn color(mut self, color: bool) -> Self {
+        self.color = color;
+        self
+    }
+}
+impl Display for Addr64Format {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.color {
+            write!(f, "{}", format!("0x{:016x}", self.addr).green())
+        } else {
+            write!(f, "0x{:016x}", self.addr)
+        }
+    }
 }
 
+//
+// /// Format an address for display
+// #[pyfunction]
+// pub fn format_address(addr: u64) -> String {
+//     // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/ui.rs#L42
+//     format!("{addr:#x}").green().to_string()
+// }
+
 /// Wrap an input for display in terminal, prefixing each line with `indent`
-pub fn wrap<T: std::fmt::Display>(input: T, indent: &str) -> impl std::fmt::Display {
+pub fn wrap<T: Display>(input: T, indent: &str) -> impl Display {
     slop::WrapTerminalIndent(input, indent)
 }
 

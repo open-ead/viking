@@ -12,6 +12,38 @@ impl<TOwner: elf::StableDeref> elf::ElfInfo<TOwner> {
             .map(|i| &self.syms()[*i as usize])
             .collect()
     }
+
+    /// Get all symbols match any of the names
+    ///
+    /// The result is deduplicated: each address (st_value) will only be returned once. The result
+    /// is also sorted by st_value
+    pub fn get_symbols_by_names(
+        &self,
+        names: impl IntoIterator<Item = impl AsRef<str>>,
+    ) -> Vec<&elf::Sym> {
+        let mut syms = vec![];
+        for name in names {
+            syms.extend(self.get_symbols_by_name(name.as_ref()));
+        }
+        self.dedupe_symbols(&mut syms);
+        syms
+    }
+
+    /// Get all symbols whose address match the virtual memory address (i.e. offset when loaded).
+    /// There could be more than 1 symbols if the compiler emits multiple symbols at the same
+    /// address, such as the C1/C2 constructors and D1/D2 destructors.
+    ///
+    /// Returns an empty slice if no symbols matching the address are found.
+    pub fn get_symbols_by_addr(&self, vm_addr: u32) -> &[elf::Sym] {
+        let vm_addr = vm_addr as u64;
+        let syms = self.syms();
+        let lo = syms.partition_point(|z| z.st_value < vm_addr);
+        let len = syms[lo..]
+            .iter()
+            .take_while(|z| z.st_value == vm_addr)
+            .count();
+        &syms[lo..lo + len]
+    }
     pub fn get_symbol_source_file(&self, sym: &elf::Sym) -> Option<String> {
         Some(self.get_symbol_source_location(sym)?.0)
     }
@@ -28,6 +60,28 @@ impl<TOwner: elf::StableDeref> elf::ElfInfo<TOwner> {
     pub fn get_symbol_translation_unit(&self, sym: &elf::Sym) -> Option<&elf::TranslationUnit<'_>> {
         let unit = sym.unit?;
         Some(&self.units()[unit as usize])
+    }
+
+    #[cu::context("failed to get the bytes for symbol at 0x{}", sym.st_value)]
+    pub fn get_symbol_vm_bytes<'a>(&'a self, sym: &elf::Sym) -> cu::Result<elf::VBytes<'a>> {
+        cu::ensure!(
+            sym.st_value < u32::MAX as u64,
+            "st_value is too large; this is unlikely to be correct"
+        )?;
+        cu::ensure!(
+            sym.st_size < u32::MAX as u64,
+            "st_size is too large; this is unlikely to be correct"
+        )?;
+        self.get_vm_bytes(sym.st_value as u32, sym.st_size as u32)
+    }
+
+    /// Get a PLT slot by its virtual memory address (offset)
+    pub fn get_plt_slot_by_addr(&self, vm_addr: u32) -> Option<elf::PltSlot<'_>> {
+        let i = self
+            .plt()
+            .binary_search_by_key(&vm_addr, |x| x.offset)
+            .ok()?;
+        self.plt().get(i).copied()
     }
 
     /// Get the bytes of a virtual memory segment contained within the ELF
@@ -71,5 +125,13 @@ impl<TOwner: elf::StableDeref> elf::ElfInfo<TOwner> {
             prev = Some(z.st_value);
             keep
         });
+    }
+
+    /// Get all symbols that the GOT entry at `got_offset` points to.
+    pub fn get_symbols_by_got_offset(&self, got_offset: u32) -> &[elf::Sym] {
+        let Some(offset) = self.got().get(got_offset) else {
+            return &[];
+        };
+        self.get_symbols_by_addr(offset)
     }
 }

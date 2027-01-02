@@ -15,7 +15,7 @@ use crate::fl;
 use crate::ui;
 
 use crate::cmd_check::check_util;
-use crate::cmd_check::{Args, FunctionChecker};
+use crate::cmd_check::{Args, Checker};
 
 enum CheckResult {
     /// If a function does not match, but is marked as matching, return this error to show an appropriate exit message.
@@ -32,7 +32,7 @@ enum CheckResult {
 pub fn run_check_all(
     config: &Config,
     version: Option<&str>,
-    checker: &FunctionChecker,
+    checker: &Checker,
     mut file_list: fl::FileList,
     args: &Args,
     root_profiler: &ui::Profiler,
@@ -145,7 +145,7 @@ struct PerThreadCheckContext {
 #[allow(clippy::too_many_arguments)]
 fn check_function(
     config: &Config,
-    checker: &FunctionChecker,
+    checker: &Checker,
     file_list: &fl::FileList,
     ctx: &mut PerThreadCheckContext,
     function: &fl::Info,
@@ -209,7 +209,7 @@ fn check_function(
 /// Check if a function matches
 fn check_match(
     config: &Config,
-    checker: &FunctionChecker,
+    checker: &Checker,
     cs: &mut cs::Capstone,
     function: &fl::Info,
     // addr2line_ctx: Result<&elf::Addr2LineContext, &cu::Error>,
@@ -337,7 +337,7 @@ fn check_match(
 
 fn check_placement(
     config: &Config,
-    checker: &FunctionChecker,
+    checker: &Checker,
     // addr2line_ctx: &elf::Addr2LineContext,
     function: &fl::Info,
     object_name_in_file_list: &str,

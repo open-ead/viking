@@ -53,7 +53,8 @@ pub fn run(config: &Config, args: Args) -> cu::Result<()> {
 
     for unit in decomp.units() {
         tu_buf.clear();
-        let unit_path = Path::new(&unit.source).try_to_rel_from(root);
+
+        let unit_path = unit.rel_source_path(config);
         let unit_path = unit_path.to_string_lossy();
         if let Some(filter) = &args.filter_unit {
             if !unit_path.contains(filter) {

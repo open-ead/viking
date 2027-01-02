@@ -224,8 +224,8 @@ mod _core {
         use super::*;
         #[pymodule_export]
         use crate::ui::{
-            clear_terminal, format_address, is_interactive, print_error, print_error_with_detail,
-            print_note, print_step, print_warning, print_warning_with_detail,
+            clear_terminal, is_interactive, print_error, print_error_with_detail, print_note,
+            print_step, print_warning, print_warning_with_detail,
         };
 
         /// Format a symbol:
