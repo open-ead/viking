@@ -49,6 +49,41 @@ impl std::fmt::Display for ReferenceDiff {
     }
 }
 
+/// A symbol is not placed in the right translation unit
+#[derive(Debug)]
+pub struct TranslationUnitDiff {
+    pub referenced_symbol: u32,
+    pub referenced_symbol_name: String,
+    pub expected_translation_unit: String,
+    pub actual_translation_unit: String,
+    pub extra_comment: Option<String>,
+}
+
+impl std::fmt::Display for TranslationUnitDiff {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // REFERENCE=https://github.com/open-ead/viking/blob/e0eae2f7f403befec6b60cb615f6680a6937d0c9/viking/src/checks.rs#L109
+        writeln!(f,
+            "incorrect translation unit for {ref} {ref_name}",
+            ref=ui::Addr32Format::new(self.referenced_symbol),
+            ref_name=ui::SymbolNameFormat::new(&self.referenced_symbol_name),
+        )?;
+        writeln!(
+            f,
+            "--> expected to be in {}",
+            self.expected_translation_unit.green()
+        )?;
+        writeln!(
+            f,
+            "--> decomp symbol is in {}",
+            self.actual_translation_unit.green()
+        )?;
+        if let Some(comment) = &self.extra_comment {
+            writeln!(f, "--> {}", comment.italic())?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug)]
 pub enum MismatchCause {
     FunctionSize,
@@ -58,7 +93,8 @@ pub enum MismatchCause {
     FunctionCall(ReferenceDiff),
     DataReference(ReferenceDiff),
     Immediate,
-    Unknown,
+    OperandDiff,
+    TranslationUnit(TranslationUnitDiff),
     InternalError(String),
 }
 
@@ -73,7 +109,8 @@ impl std::fmt::Display for MismatchCause {
             Self::FunctionCall(diff) => write!(f, "wrong function call\n{diff}"),
             Self::DataReference(diff) => write!(f, "wrong data reference\n{diff}"),
             Self::Immediate => write!(f, "wrong immediate"),
-            Self::Unknown => write!(f, "unknown reason"),
+            Self::OperandDiff => write!(f, "different operands"),
+            Self::TranslationUnit(diff) => write!(f, "wrong translation unit\n{diff}"),
             Self::InternalError(msg) => write!(f, "internal error: {}", msg),
         }
     }

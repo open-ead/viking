@@ -1,4 +1,5 @@
 use capstone as cs;
+use colored::Colorize;
 use cs::arch::arm64::{Arm64Insn, Arm64Operand, Arm64OperandType};
 use itertools::Itertools;
 use rustc_hash::FxHashMap;
@@ -80,18 +81,71 @@ impl<'config, 'fl, 'dl> Checker<'config, 'fl, 'dl> {
 }
 
 impl Checker<'_, '_, '_> {
-    /// Check a function for match at original address and decomp address
+    /// Check a function for match given the function info.
+    ///
+    /// The info must be decompiled (not L/U) and contain a mangled name
     pub fn check_function(
         &self,
         cs: &mut cs::Capstone,
         state: &mut CheckerState,
-        orig_addr: u32,
-        orig_size: u32,
-        decomp_addr: u32,
-        decomp_size: u32,
+        info: &fl::Info,
+        // orig_addr: u32,
+        // orig_size: u32,
+        // decomp_addr: u32,
+        // decomp_size: u32,
         // orig_fn: &elf::VBytes,
         // decomp_fn: &elf::Function,
     ) -> cu::Result<Option<Mismatch>> {
+        let orig_size = info.size;
+        let orig_addr = info.offset;
+        let decomp_syms = self.decomp.get_symbols_by_names(info.names());
+        let Some(decomp_sym) = decomp_syms.first() else {
+            if info.names().len() == 1 {
+                cu::bail!("function not found in decomp: {}", info.name())
+            } else {
+                cu::bail!(
+                    "function not found in decomp: any of {}",
+                    info.names().join(", ")
+                )
+            }
+        };
+        let decomp_sym = if decomp_syms.len() > 1 {
+            // since the function name is only unique within each TU,
+            // we must know which TU to check
+            let object = cu::check!(
+                self.file_list.object_from_info(info),
+                "unexpected: info is not in any object in the file list"
+            )?;
+            let expected_unit = &object.name;
+
+            let mut actuals = Vec::with_capacity(decomp_syms.len());
+            let mut found = None;
+            for sym in &decomp_syms {
+                let Some(actual_unit) = self.decomp.get_symbol_translation_unit(sym) else {
+                    continue;
+                };
+                let actual_unit = actual_unit.rel_source_path_display(&self.config);
+                if &actual_unit == expected_unit {
+                    found = Some(sym);
+                    break;
+                }
+                actuals.push(actual_unit);
+            }
+            let Some(z) = found else {
+                cu::bail!(
+                    "cannot determine the decomp function to check: expected translation unit {}, found the symbol in multiple other translation units: {}",
+                    expected_unit.green(),
+                    actuals.join(", ").green()
+                );
+            };
+            z
+        } else {
+            decomp_sym
+        };
+
+        let decomp_size = decomp_sym.st_size as u32;
+        let decomp_addr = decomp_sym.st_value as u32;
+
         if orig_size != decomp_size {
             return Ok(Some(Mismatch {
                 addr_orig: orig_addr,
@@ -105,7 +159,7 @@ impl Checker<'_, '_, '_> {
         )?;
         let decomp_fn = cu::check!(
             self.decomp.get_vm_bytes(decomp_addr, decomp_size),
-            "failed to get decomp function code at 0x{orig_addr:x}, size=0x{orig_size:x}"
+            "failed to get decomp function code at 0x{decomp_addr:x}, size=0x{decomp_size:x}"
         )?;
 
         state.reset();
@@ -205,7 +259,7 @@ impl Checker<'_, '_, '_> {
                 }
 
                 if !diff_ok && i1.bytes() != i2.bytes() {
-                    return make_mismatch(&i1, &i2, MismatchCause::Unknown);
+                    return make_mismatch(&i1, &i2, MismatchCause::OperandDiff);
                 }
 
                 state.forget_modified_registers(&detail.0);
@@ -235,7 +289,7 @@ impl Checker<'_, '_, '_> {
                     }
 
                     if op1 != op2 {
-                        return make_mismatch(&i1, &i2, MismatchCause::Unknown);
+                        return make_mismatch(&i1, &i2, MismatchCause::OperandDiff);
                     }
                 }
 
@@ -266,7 +320,7 @@ impl Checker<'_, '_, '_> {
                 }
 
                 if !diff_ok && i1.bytes() != i2.bytes() {
-                    return make_mismatch(&i1, &i2, MismatchCause::Unknown);
+                    return make_mismatch(&i1, &i2, MismatchCause::OperandDiff);
                 }
 
                 state.forget_modified_registers(&detail.0);
@@ -275,7 +329,7 @@ impl Checker<'_, '_, '_> {
             // Anything else.
             _ => {
                 if i1.bytes() != i2.bytes() {
-                    return make_mismatch(&i1, &i2, MismatchCause::Unknown);
+                    return make_mismatch(&i1, &i2, MismatchCause::OperandDiff);
                 }
 
                 state.forget_modified_registers(&detail.0);
